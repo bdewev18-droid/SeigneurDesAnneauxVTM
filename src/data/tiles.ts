@@ -292,6 +292,95 @@ export const TILE_CATALOG: TileTemplate[] = [
     sideB: { label: 'Bastion de l’Ombre', biome: 'mountain', features: ['Faille', 'Tour noire'] },
   },
 
+  {
+    code: '215',
+    boardType: 'journey',
+    expansion: 'spreading_war',
+    cells: [[0, 0], [1, 0], [0, 1]],
+    sideA: { label: 'Tuile 215A — Route de Guerre', biome: 'plains', features: ['Plaine', 'Sentier'] },
+    sideB: { label: 'Tuile 215B — Avant-poste', biome: 'ruins', features: ['Ruines', 'Guet'] },
+  },
+  {
+    code: '216',
+    boardType: 'journey',
+    expansion: 'spreading_war',
+    cells: [[0, 0], [1, 0], [1, 1]],
+    sideA: { label: 'Tuile 216A — Vallée Boisée', biome: 'forest', features: ['Bois', 'Colline'] },
+    sideB: { label: 'Tuile 216B — Passage Rocheux', biome: 'mountain', features: ['Rochers', 'Défilé'] },
+  },
+  {
+    code: '217',
+    boardType: 'journey',
+    expansion: 'spreading_war',
+    cells: [[0, 0], [1, 0], [2, 0]],
+    sideA: { label: 'Tuile 217A — Berge du Fleuve', biome: 'river', features: ['Rivière', 'Berge'] },
+    sideB: { label: 'Tuile 217B — Galerie Sombre', biome: 'cave', features: ['Caverne', 'Fissure'] },
+  },
+  {
+    code: '218',
+    boardType: 'journey',
+    expansion: 'spreading_war',
+    cells: [[0, 0], [1, 0], [0, 1]],
+    sideA: { label: 'Tuile 218A — Terres Brûlées', biome: 'plains', features: ['Cendres', 'Piste'] },
+    sideB: { label: 'Tuile 218B — Tour de Guet', biome: 'ruins', features: ['Tour', 'Rempart'] },
+  },
+  {
+    code: '219',
+    boardType: 'journey',
+    expansion: 'spreading_war',
+    cells: [[0, 0], [1, 0], [1, 1]],
+    sideA: { label: 'Tuile 219A — Campement', biome: 'settlement', features: ['Tentes', 'Feu'] },
+    sideB: { label: 'Tuile 219B — Marécage', biome: 'marsh', features: ['Brume', 'Tourbière'] },
+  },
+  {
+    code: '220',
+    boardType: 'journey',
+    expansion: 'spreading_war',
+    cells: [[0, 0], [1, 0], [2, 0]],
+    sideA: { label: 'Tuile 220A — Plaine Ouverte', biome: 'plains', features: ['Plaine', 'Tertre'] },
+    sideB: { label: 'Tuile 220B — Souterrain', biome: 'cave', features: ['Couloir', 'Pilier'] },
+  },
+  {
+    code: '221',
+    boardType: 'journey',
+    expansion: 'spreading_war',
+    cells: [[0, 0], [1, 0], [0, 1]],
+    sideA: { label: 'Tuile 221A — Lisière Sombre', biome: 'forest', features: ['Arbres', 'Sentier'] },
+    sideB: { label: 'Tuile 221B — Bastion', biome: 'ruins', features: ['Muraille', 'Cour'] },
+  },
+  {
+    code: '310',
+    boardType: 'journey',
+    expansion: 'spreading_war',
+    cells: [[0, 0], [1, 0], [0, 1], [1, 1]],
+    sideA: { label: 'Tuile 310A — Carrefour du Rohan', biome: 'plains', features: ['Carrefour', 'Colline'] },
+    sideB: { label: 'Tuile 310B — Ruines Anciennes', biome: 'ruins', features: ['Ruines', 'Arche'] },
+  },
+  {
+    code: '311',
+    boardType: 'journey',
+    expansion: 'spreading_war',
+    cells: [[0, 0], [1, 0], [2, 0], [1, 1]],
+    sideA: { label: 'Tuile 311A — Bois Profond', biome: 'forest', features: ['Futaie', 'Ravin'] },
+    sideB: { label: 'Tuile 311B — Grotte', biome: 'cave', features: ['Salle', 'Fosse'] },
+  },
+  {
+    code: '312',
+    boardType: 'journey',
+    expansion: 'spreading_war',
+    cells: [[0, 0], [1, 0], [1, 1], [2, 1]],
+    sideA: { label: 'Tuile 312A — Rivière Tumultueuse', biome: 'river', features: ['Gué', 'Rochers'] },
+    sideB: { label: 'Tuile 312B — Bastion Assiégé', biome: 'settlement', features: ['Palissade', 'Cour'] },
+  },
+  {
+    code: '313',
+    boardType: 'journey',
+    expansion: 'spreading_war',
+    cells: [[0, 0], [1, 0], [2, 0], [0, 1]],
+    sideA: { label: 'Tuile 313A — Crête Montagneuse', biome: 'mountain', features: ['Falaise', 'Col'] },
+    sideB: { label: 'Tuile 313B — Terres Désolées', biome: 'marsh', features: ['Marais', 'Ruines'] },
+  },
+
   // === PLATEAUX DE COMBAT (Base + Extensions) ===
   {
     code: 'C1',
@@ -350,9 +439,10 @@ export function getTileTemplate(code: string): TileTemplate | undefined {
 /**
  * Rotate tile cells clockwise by 0, 90, 180, or 270 degrees and normalize to >= 0 coordinates.
  */
-export function getRotatedCells(cells: Array<[number, number]>, rotation: 0 | 90 | 180 | 270): Array<[number, number]> {
+export function getRotatedCells(cells: Array<[number, number]>, rotation: number): Array<[number, number]> {
+  const q = (((Math.round(rotation / 90) * 90) % 360) + 360) % 360;
   const rotated = cells.map(([c, r]): [number, number] => {
-    switch (rotation) {
+    switch (q) {
       case 90:
         return [-r, c];
       case 180:

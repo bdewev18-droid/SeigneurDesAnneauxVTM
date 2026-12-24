@@ -167,8 +167,9 @@ export interface PlacedTile {
   side: 'A' | 'B';
   gridX: number;
   gridY: number;
-  rotation: 0 | 90 | 180 | 270;
+  rotation: number;
   locked?: boolean;
+  zIndex?: number;
 }
 
 export type TokenCategory = 'interaction' | 'terrain' | 'hero' | 'enemy';

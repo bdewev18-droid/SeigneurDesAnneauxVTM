@@ -32,6 +32,7 @@ import {
   PlacedToken,
 } from '../types/game';
 import { BIOME_STYLES, getRotatedCells, getTileTemplate, TILE_CATALOG } from '../data/tiles';
+import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
 import { ENEMY_CATALOG, INTERACTION_TOKENS, TERRAIN_TOKENS } from '../data/tokens';
 import { EXPANSIONS } from '../data/expansions';
 import { uid } from '../lib/gameFactory';
@@ -50,6 +51,7 @@ interface BoardSimulatorProps {
 }
 
 const CELL_SIZE = 156;
+const SCAN_SCALE = 0.34;
 
 type PaletteTab = 'tiles' | 'enemies' | 'tokens' | 'scans';
 
@@ -126,7 +128,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       if (selectedTileUid) {
         if (e.key.toLowerCase() === 'r') {
           e.preventDefault();
-          rotateTile(selectedTileUid);
+          rotateTile(selectedTileUid, e.shiftKey ? -60 : 60);
         } else if (e.key.toLowerCase() === 'f') {
           e.preventDefault();
           flipTile(selectedTileUid);
@@ -171,11 +173,11 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     setSelectedTokenUid(null);
   };
 
-  const rotateTile = (tileUid: string) => {
+  const rotateTile = (tileUid: string, delta = 60) => {
     updateActiveLayer((layer) => ({
       ...layer,
       tiles: layer.tiles.map((t) =>
-        t.uid === tileUid ? { ...t, rotation: ((t.rotation + 90) % 360) as 0 | 90 | 180 | 270 } : t
+        t.uid === tileUid ? { ...t, rotation: (((t.rotation + delta) % 360) + 360) % 360 } : t
       ),
     }));
   };
@@ -453,8 +455,10 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                   <span className="text-amber-400/80">Clic A / B pour poser</span>
                 </div>
                 {filteredTiles.map((tile) => {
-                  const hasScanA = Boolean(customAssets[`${tile.code}A`]);
-                  const hasScanB = Boolean(customAssets[`${tile.code}B`]);
+                  const keyA = `${tile.code}A`.toUpperCase();
+                  const keyB = `${tile.code}B`.toUpperCase();
+                  const scanA = customAssets[keyA]?.dataUrl || BUILTIN_TILE_ASSETS[keyA]?.src;
+                  const scanB = customAssets[keyB]?.dataUrl || BUILTIN_TILE_ASSETS[keyB]?.src;
                   return (
                     <div
                       key={tile.code}
@@ -480,23 +484,31 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                       <div className="grid grid-cols-2 gap-1.5">
                         <button
                           onClick={() => addTileToBoard(tile.code, 'A')}
-                          className="px-2 py-1.5 rounded-lg bg-stone-800/90 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/50 text-left transition"
+                          className="px-2 py-1.5 rounded-lg bg-stone-800/90 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/50 text-left transition space-y-1"
                         >
                           <div className="flex items-center justify-between text-[11px] font-bold text-amber-100">
                             <span>Face A</span>
-                            {hasScanA && <span className="text-[9px] text-emerald-400">SCAN</span>}
+                            {scanA && <span className="text-[9px] text-emerald-400">HD</span>}
                           </div>
-                          <div className="text-[10px] text-stone-400 truncate">{tile.sideA.label}</div>
+                          {scanA ? (
+                            <img src={scanA} alt={keyA} loading="lazy" className="w-full h-12 object-contain" />
+                          ) : (
+                            <div className="text-[10px] text-stone-400 truncate">{tile.sideA.label}</div>
+                          )}
                         </button>
                         <button
                           onClick={() => addTileToBoard(tile.code, 'B')}
-                          className="px-2 py-1.5 rounded-lg bg-stone-800/90 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/50 text-left transition"
+                          className="px-2 py-1.5 rounded-lg bg-stone-800/90 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/50 text-left transition space-y-1"
                         >
                           <div className="flex items-center justify-between text-[11px] font-bold text-amber-100">
                             <span>Face B</span>
-                            {hasScanB && <span className="text-[9px] text-emerald-400">SCAN</span>}
+                            {scanB && <span className="text-[9px] text-emerald-400">HD</span>}
                           </div>
-                          <div className="text-[10px] text-stone-400 truncate">{tile.sideB.label}</div>
+                          {scanB ? (
+                            <img src={scanB} alt={keyB} loading="lazy" className="w-full h-12 object-contain" />
+                          ) : (
+                            <div className="text-[10px] text-stone-400 truncate">{tile.sideB.label}</div>
+                          )}
                         </button>
                       </div>
                     </div>
@@ -869,16 +881,25 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             {activeLayer.tiles.map((tile) => {
               const template = getTileTemplate(tile.code);
               if (!template) return null;
+              const assetKey = `${tile.code}${tile.side}`.toUpperCase();
+              const customAsset = customAssets[assetKey];
+              const builtinAsset = BUILTIN_TILE_ASSETS[assetKey];
+              const scanSrc = customAsset?.dataUrl || builtinAsset?.src;
+
               const rotatedCells = getRotatedCells(template.cells, tile.rotation);
               const maxC = Math.max(...rotatedCells.map(([c]) => c));
               const maxR = Math.max(...rotatedCells.map(([, r]) => r));
-              const width = (maxC + 1) * CELL_SIZE;
-              const height = (maxR + 1) * CELL_SIZE;
+
+              const width = builtinAsset
+                ? Math.round(builtinAsset.w * SCAN_SCALE)
+                : (maxC + 1) * CELL_SIZE;
+              const height = builtinAsset
+                ? Math.round(builtinAsset.h * SCAN_SCALE)
+                : (maxR + 1) * CELL_SIZE;
+
               const sideInfo = tile.side === 'A' ? template.sideA : template.sideB;
               const biome = BIOME_STYLES[sideInfo.biome];
               const isSelected = selectedTileUid === tile.uid;
-              const assetKey = `${tile.code}${tile.side}`.toUpperCase();
-              const customAsset = customAssets[assetKey];
 
               const cellSet = new Set(rotatedCells.map(([c, r]) => `${c},${r}`));
 
@@ -891,28 +912,32 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                     top: tile.gridY * CELL_SIZE,
                     width,
                     height,
+                    transform: scanSrc ? `rotate(${tile.rotation}deg)` : undefined,
+                    transformOrigin: 'center center',
                   }}
-                  className={`absolute transition-shadow ${
+                  className={`absolute ${
                     board.lockAllTiles || tile.locked ? 'cursor-default' : 'cursor-move'
                   } ${isSelected ? 'z-10' : 'z-0'}`}
                 >
-                  {/* Custom scanned image if imported */}
-                  {customAsset ? (
-                    <div
-                      className={`w-full h-full relative rounded-xl overflow-hidden ${
-                        isSelected ? 'ring-2 ring-amber-400 shadow-[0_0_24px_rgba(245,158,11,0.45)]' : ''
-                      }`}
-                    >
+                  {/* Real transparent hexagonal scan (built-in from Drive or user uploaded) */}
+                  {scanSrc ? (
+                    <div className="w-full h-full relative">
                       <img
-                        src={customAsset.dataUrl}
+                        src={scanSrc}
                         alt={assetKey}
                         draggable={false}
-                        style={{ transform: `rotate(${tile.rotation}deg)` }}
-                        className="w-full h-full object-contain pointer-events-none"
+                        style={{
+                          filter: isSelected
+                            ? 'drop-shadow(0 0 10px rgba(245, 158, 11, 0.9)) drop-shadow(0 10px 20px rgba(0, 0, 0, 0.75))'
+                            : 'drop-shadow(0 6px 14px rgba(0, 0, 0, 0.65))',
+                        }}
+                        className="w-full h-full object-contain pointer-events-none select-none"
                       />
-                      <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-amber-500/40 text-[11px] font-display font-bold text-amber-200">
-                        {assetKey}
-                      </div>
+                      {isSelected && (
+                        <div className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/80 border border-amber-400/60 text-[11px] font-display font-bold text-amber-200 pointer-events-none">
+                          {assetKey} • {tile.rotation}°
+                        </div>
+                      )}
                     </div>
                   ) : (
                     /* Vector Middle-earth interlocking polymino tile */
@@ -1119,21 +1144,58 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
         {/* Bottom Floating Selection Inspector */}
         {selectedTile && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 parchment-panel gold-border-glow rounded-2xl px-4 py-2.5 flex items-center gap-2.5 shadow-2xl">
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 parchment-panel gold-border-glow rounded-2xl px-3.5 py-2 flex flex-wrap items-center justify-center gap-2 shadow-2xl max-w-[95%]">
             <span className="font-display font-bold text-sm text-amber-200">
               Tuile {selectedTile.code}
               {selectedTile.side}
             </span>
-            <span className="text-xs text-stone-400">({selectedTile.rotation}°)</span>
+            <span className="text-xs font-mono text-stone-400">{selectedTile.rotation}°</span>
             <div className="w-px h-5 bg-stone-700" />
-            <button
-              onClick={() => rotateTile(selectedTile.uid)}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-xs text-stone-100 transition"
-              title="Pivoter 90° (R)"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              90°
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => rotateTile(selectedTile.uid, -60)}
+                className="px-2 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-xs text-stone-100 transition"
+                title="Pivoter -60° (Shift+R)"
+              >
+                -60°
+              </button>
+              <button
+                onClick={() => rotateTile(selectedTile.uid, -5)}
+                className="px-1.5 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-700 text-[11px] text-stone-300 transition"
+                title="Ajuster -5°"
+              >
+                -5°
+              </button>
+              <button
+                onClick={() => rotateTile(selectedTile.uid, -1)}
+                className="px-1.5 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-700 text-[11px] text-stone-300 transition"
+                title="Ajuster -1°"
+              >
+                -1°
+              </button>
+              <button
+                onClick={() => rotateTile(selectedTile.uid, 1)}
+                className="px-1.5 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-700 text-[11px] text-stone-300 transition"
+                title="Ajuster +1°"
+              >
+                +1°
+              </button>
+              <button
+                onClick={() => rotateTile(selectedTile.uid, 5)}
+                className="px-1.5 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-700 text-[11px] text-stone-300 transition"
+                title="Ajuster +5°"
+              >
+                +5°
+              </button>
+              <button
+                onClick={() => rotateTile(selectedTile.uid, 60)}
+                className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-xs text-stone-100 transition"
+                title="Pivoter +60° (R)"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                +60°
+              </button>
+            </div>
             <button
               onClick={() => flipTile(selectedTile.uid)}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-xs text-stone-100 transition"
