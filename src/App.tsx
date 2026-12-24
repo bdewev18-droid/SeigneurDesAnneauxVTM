@@ -177,7 +177,11 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#0c0e0c] text-[#ebe3d0]">
+    <div
+      className={`${
+        mode === 'home' || !activeSession ? 'min-h-screen' : 'h-screen overflow-hidden'
+      } flex flex-col bg-[#0c0e0c] text-[#ebe3d0]`}
+    >
       <TopBar
         mode={mode}
         onChangeMode={setMode}
@@ -203,16 +207,16 @@ export function App() {
           onChangeLang={setLang}
         />
       ) : mode === 'board' ? (
-        <main className="flex-1 h-[calc(100vh-3.5rem)] overflow-hidden">
+        <main className="flex-1 min-h-0 w-full overflow-hidden">
           <BoardSimulator session={activeSession} onUpdateSession={handleUpdateSession} />
         </main>
       ) : mode === 'deck' ? (
-        <main className="flex-1 h-[calc(100vh-3.5rem)] overflow-hidden max-w-5xl w-full mx-auto border-x border-amber-500/15">
+        <main className="flex-1 min-h-0 overflow-hidden max-w-5xl w-full mx-auto border-x border-amber-500/15">
           <DeckSimulator session={activeSession} onUpdateSession={handleUpdateSession} lang={lang} />
         </main>
       ) : (
         /* BOTH: Deck + Plateau */
-        <main className="flex-1 h-[calc(100vh-3.5rem)] flex flex-col lg:flex-row overflow-hidden">
+        <main className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
           {/* Mobile/Portrait Tablet Switcher */}
           <div className="lg:hidden shrink-0 grid grid-cols-2 border-b border-amber-500/20 bg-stone-950 p-1.5 gap-1.5">
             <button

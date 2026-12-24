@@ -190,6 +190,7 @@ export interface PlacedTile {
   gridY: number;
   rotation: number;
   locked?: boolean;
+  explored?: boolean;
   zIndex?: number;
 }
 

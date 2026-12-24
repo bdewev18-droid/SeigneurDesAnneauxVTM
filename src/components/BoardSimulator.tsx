@@ -22,6 +22,8 @@ import {
   Magnet,
   Plus,
   Minus,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import {
   CustomTileAsset,
@@ -211,6 +213,15 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     updateActiveLayer((layer) => ({
       ...layer,
       tiles: layer.tiles.map((t) => (t.uid === tileUid ? { ...t, locked: !t.locked } : t)),
+    }));
+  };
+
+  const toggleTileExplored = (tileUid: string) => {
+    updateActiveLayer((layer) => ({
+      ...layer,
+      tiles: layer.tiles.map((t) =>
+        t.uid === tileUid ? { ...t, explored: t.explored === false ? true : false } : t
+      ),
     }));
   };
 
@@ -443,10 +454,10 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   };
 
   return (
-    <div className="relative flex h-full w-full overflow-hidden bg-[#0e120e] select-none">
+    <div className="relative flex h-full min-h-0 w-full overflow-hidden bg-[#0e120e] select-none">
       {/* Left Collapsible Palette */}
       {paletteOpen && (
-        <aside className="w-72 sm:w-80 shrink-0 h-full border-r border-amber-500/20 bg-[#121612]/95 flex flex-col z-20">
+        <aside className="w-72 sm:w-80 shrink-0 h-full min-h-0 border-r border-amber-500/20 bg-[#121612]/95 flex flex-col z-20">
           {/* Palette Tabs */}
           <div className="grid grid-cols-4 border-b border-stone-800 bg-stone-950/60 p-1 gap-1">
             {[
@@ -850,7 +861,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       )}
 
       {/* Main Board Canvas */}
-      <div className="relative flex-1 h-full overflow-hidden">
+      <div className="relative flex-1 min-w-0 min-h-0 h-full overflow-hidden">
         {/* Top Floating Controls */}
         <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
           <div className="flex items-center gap-1.5 pointer-events-auto">
@@ -967,7 +978,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
           onDragLeave={handleCanvasDragLeave}
           onDrop={handleCanvasDrop}
           onWheel={handleWheel}
-          className={`w-full h-full board-canvas-bg touch-none cursor-grab active:cursor-grabbing relative transition-shadow ${
+          className={`absolute inset-0 board-canvas-bg touch-none cursor-grab active:cursor-grabbing transition-shadow ${
             isDropHover ? 'ring-2 ring-inset ring-amber-400/70' : ''
           }`}
           style={
@@ -1038,12 +1049,24 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                         alt={assetKey}
                         draggable={false}
                         style={{
-                          filter: isSelected
-                            ? 'drop-shadow(0 0 10px rgba(245, 158, 11, 0.9)) drop-shadow(0 10px 20px rgba(0, 0, 0, 0.75))'
-                            : 'drop-shadow(0 6px 14px rgba(0, 0, 0, 0.65))',
+                          filter: `${
+                            tile.explored === false ? 'brightness(0.32) saturate(0.25) contrast(1.1) ' : ''
+                          }${
+                            isSelected
+                              ? 'drop-shadow(0 0 10px rgba(245, 158, 11, 0.9)) drop-shadow(0 10px 20px rgba(0, 0, 0, 0.75))'
+                              : 'drop-shadow(0 6px 14px rgba(0, 0, 0, 0.65))'
+                          }`,
                         }}
-                        className="w-full h-full object-contain pointer-events-none select-none"
+                        className="w-full h-full object-contain pointer-events-none select-none transition-[filter] duration-300"
                       />
+                      {tile.explored === false && (
+                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                          <div className="px-2.5 py-1 rounded-full bg-black/80 border border-amber-500/45 text-[11px] font-display font-bold text-amber-200/90 shadow-lg flex items-center gap-1.5">
+                            <EyeOff className="w-3.5 h-3.5 text-stone-400" />
+                            <span>{assetKey} • Brouillard</span>
+                          </div>
+                        </div>
+                      )}
                       {isSelected && (
                         <div className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/80 border border-amber-400/60 text-[11px] font-display font-bold text-amber-200 pointer-events-none">
                           {assetKey} • {tile.rotation}°
@@ -1324,6 +1347,18 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             >
               <FlipHorizontal className="w-3.5 h-3.5" />
               Face {selectedTile.side === 'A' ? 'B' : 'A'}
+            </button>
+            <button
+              onClick={() => toggleTileExplored(selectedTile.uid)}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs transition ${
+                selectedTile.explored === false
+                  ? 'bg-stone-700/80 text-stone-200 border border-stone-500/60'
+                  : 'bg-emerald-950/60 text-emerald-200 border border-emerald-500/40'
+              }`}
+              title="Basculer Tuile Découverte / Brouillard (non explorée)"
+            >
+              {selectedTile.explored === false ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {selectedTile.explored === false ? 'Brouillard' : 'Découverte'}
             </button>
             <button
               onClick={() => toggleTileLock(selectedTile.uid)}
