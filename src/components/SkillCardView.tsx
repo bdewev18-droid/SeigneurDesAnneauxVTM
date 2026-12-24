@@ -12,12 +12,12 @@ interface SkillCardViewProps {
 }
 
 const ART_POOL = [
-  '/assets/campaigns/bones_of_arnor.webp',
-  '/assets/campaigns/hunt_ember_crown.webp',
-  '/assets/campaigns/shadowed_paths.webp',
-  '/assets/campaigns/haunting_dale.webp',
-  '/assets/campaigns/spreading_war.webp',
-  '/assets/campaigns/poison_promise.webp',
+  './assets/campaigns/bones_of_arnor.webp',
+  './assets/campaigns/hunt_ember_crown.webp',
+  './assets/campaigns/shadowed_paths.webp',
+  './assets/campaigns/haunting_dale.webp',
+  './assets/campaigns/spreading_war.webp',
+  './assets/campaigns/poison_promise.webp',
 ];
 
 function hashIndex(str: string, mod: number): number {

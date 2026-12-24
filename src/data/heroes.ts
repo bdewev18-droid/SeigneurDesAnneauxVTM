@@ -413,7 +413,7 @@ export const HERO_CATALOG: HeroTemplate[] = RAW_HERO_CATALOG.map((h) => {
     name: map?.nameFr || h.name,
     nameEn: map?.nameEn || h.name,
     lexiconName: map?.lexiconName || h.name,
-    portrait: `/assets/heroes/${h.id}.webp`,
+    portrait: `./assets/heroes/${h.id}.webp`,
     stats: official
       ? {
           might: official.might,

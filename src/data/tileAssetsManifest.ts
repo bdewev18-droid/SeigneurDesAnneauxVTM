@@ -9,7 +9,7 @@ export interface BuiltinTileAsset {
 
 export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
   "100A": {
-    "src": "/assets/tiles/100A.webp",
+    "src": "./assets/tiles/100A.webp",
     "w": 495,
     "h": 351,
     "edges": [
@@ -86,7 +86,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "100B": {
-    "src": "/assets/tiles/100B.webp",
+    "src": "./assets/tiles/100B.webp",
     "w": 353,
     "h": 434,
     "edges": [
@@ -163,7 +163,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "101A": {
-    "src": "/assets/tiles/101A.webp",
+    "src": "./assets/tiles/101A.webp",
     "w": 367,
     "h": 441,
     "edges": [
@@ -240,7 +240,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "101B": {
-    "src": "/assets/tiles/101B.webp",
+    "src": "./assets/tiles/101B.webp",
     "w": 356,
     "h": 443,
     "edges": [
@@ -317,7 +317,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "102A": {
-    "src": "/assets/tiles/102A.webp",
+    "src": "./assets/tiles/102A.webp",
     "w": 509,
     "h": 357,
     "edges": [
@@ -394,7 +394,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "102B": {
-    "src": "/assets/tiles/102B.webp",
+    "src": "./assets/tiles/102B.webp",
     "w": 508,
     "h": 359,
     "edges": [
@@ -471,7 +471,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "200A": {
-    "src": "/assets/tiles/200A.webp",
+    "src": "./assets/tiles/200A.webp",
     "w": 806,
     "h": 436,
     "edges": [
@@ -598,7 +598,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "200B": {
-    "src": "/assets/tiles/200B.webp",
+    "src": "./assets/tiles/200B.webp",
     "w": 651,
     "h": 691,
     "edges": [
@@ -725,7 +725,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "201B": {
-    "src": "/assets/tiles/201B.webp",
+    "src": "./assets/tiles/201B.webp",
     "w": 532,
     "h": 615,
     "edges": [
@@ -832,7 +832,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "202A": {
-    "src": "/assets/tiles/202A.webp",
+    "src": "./assets/tiles/202A.webp",
     "w": 659,
     "h": 613,
     "edges": [
@@ -969,7 +969,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "202B": {
-    "src": "/assets/tiles/202B.webp",
+    "src": "./assets/tiles/202B.webp",
     "w": 662,
     "h": 629,
     "edges": [
@@ -1106,7 +1106,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "203A": {
-    "src": "/assets/tiles/203A.webp",
+    "src": "./assets/tiles/203A.webp",
     "w": 692,
     "h": 709,
     "edges": [
@@ -1233,7 +1233,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "203B": {
-    "src": "/assets/tiles/203B.webp",
+    "src": "./assets/tiles/203B.webp",
     "w": 815,
     "h": 542,
     "edges": [
@@ -1360,7 +1360,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "204A": {
-    "src": "/assets/tiles/204A.webp",
+    "src": "./assets/tiles/204A.webp",
     "w": 377,
     "h": 793,
     "edges": [
@@ -1477,7 +1477,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "204B": {
-    "src": "/assets/tiles/204B.webp",
+    "src": "./assets/tiles/204B.webp",
     "w": 368,
     "h": 810,
     "edges": [
@@ -1594,7 +1594,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "205A": {
-    "src": "/assets/tiles/205A.webp",
+    "src": "./assets/tiles/205A.webp",
     "w": 365,
     "h": 800,
     "edges": [
@@ -1711,7 +1711,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "205B": {
-    "src": "/assets/tiles/205B.webp",
+    "src": "./assets/tiles/205B.webp",
     "w": 367,
     "h": 783,
     "edges": [
@@ -1828,7 +1828,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "206A": {
-    "src": "/assets/tiles/206A.webp",
+    "src": "./assets/tiles/206A.webp",
     "w": 498,
     "h": 692,
     "edges": [
@@ -1945,7 +1945,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "206B": {
-    "src": "/assets/tiles/206B.webp",
+    "src": "./assets/tiles/206B.webp",
     "w": 518,
     "h": 705,
     "edges": [
@@ -2062,7 +2062,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "207A": {
-    "src": "/assets/tiles/207A.webp",
+    "src": "./assets/tiles/207A.webp",
     "w": 662,
     "h": 448,
     "edges": [
@@ -2179,7 +2179,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "207B": {
-    "src": "/assets/tiles/207B.webp",
+    "src": "./assets/tiles/207B.webp",
     "w": 676,
     "h": 458,
     "edges": [
@@ -2296,7 +2296,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "208A": {
-    "src": "/assets/tiles/208A.webp",
+    "src": "./assets/tiles/208A.webp",
     "w": 660,
     "h": 708,
     "edges": [
@@ -2433,7 +2433,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "208B": {
-    "src": "/assets/tiles/208B.webp",
+    "src": "./assets/tiles/208B.webp",
     "w": 806,
     "h": 532,
     "edges": [
@@ -2570,7 +2570,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "209A": {
-    "src": "/assets/tiles/209A.webp",
+    "src": "./assets/tiles/209A.webp",
     "w": 653,
     "h": 524,
     "edges": [
@@ -2697,7 +2697,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "209B": {
-    "src": "/assets/tiles/209B.webp",
+    "src": "./assets/tiles/209B.webp",
     "w": 640,
     "h": 604,
     "edges": [
@@ -2824,7 +2824,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "210A": {
-    "src": "/assets/tiles/210A.webp",
+    "src": "./assets/tiles/210A.webp",
     "w": 813,
     "h": 535,
     "edges": [
@@ -2951,7 +2951,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "210B": {
-    "src": "/assets/tiles/210B.webp",
+    "src": "./assets/tiles/210B.webp",
     "w": 815,
     "h": 531,
     "edges": [
@@ -3078,7 +3078,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "211A": {
-    "src": "/assets/tiles/211A.webp",
+    "src": "./assets/tiles/211A.webp",
     "w": 820,
     "h": 628,
     "edges": [
@@ -3225,7 +3225,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "211B": {
-    "src": "/assets/tiles/211B.webp",
+    "src": "./assets/tiles/211B.webp",
     "w": 817,
     "h": 622,
     "edges": [
@@ -3372,7 +3372,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "212A": {
-    "src": "/assets/tiles/212A.webp",
+    "src": "./assets/tiles/212A.webp",
     "w": 667,
     "h": 538,
     "edges": [
@@ -3489,7 +3489,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "212B": {
-    "src": "/assets/tiles/212B.webp",
+    "src": "./assets/tiles/212B.webp",
     "w": 670,
     "h": 539,
     "edges": [
@@ -3606,7 +3606,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "213A": {
-    "src": "/assets/tiles/213A.webp",
+    "src": "./assets/tiles/213A.webp",
     "w": 516,
     "h": 628,
     "edges": [
@@ -3723,7 +3723,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "213B": {
-    "src": "/assets/tiles/213B.webp",
+    "src": "./assets/tiles/213B.webp",
     "w": 509,
     "h": 619,
     "edges": [
@@ -3840,7 +3840,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "214A": {
-    "src": "/assets/tiles/214A.webp",
+    "src": "./assets/tiles/214A.webp",
     "w": 816,
     "h": 619,
     "edges": [
@@ -3977,7 +3977,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "214B": {
-    "src": "/assets/tiles/214B.webp",
+    "src": "./assets/tiles/214B.webp",
     "w": 809,
     "h": 630,
     "edges": [
@@ -4114,7 +4114,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "215A": {
-    "src": "/assets/tiles/215A.webp",
+    "src": "./assets/tiles/215A.webp",
     "w": 666,
     "h": 539,
     "edges": [
@@ -4241,7 +4241,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "215B": {
-    "src": "/assets/tiles/215B.webp",
+    "src": "./assets/tiles/215B.webp",
     "w": 664,
     "h": 536,
     "edges": [
@@ -4368,7 +4368,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "216A": {
-    "src": "/assets/tiles/216A.webp",
+    "src": "./assets/tiles/216A.webp",
     "w": 668,
     "h": 539,
     "edges": [
@@ -4475,7 +4475,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "216B": {
-    "src": "/assets/tiles/216B.webp",
+    "src": "./assets/tiles/216B.webp",
     "w": 659,
     "h": 530,
     "edges": [
@@ -4582,7 +4582,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "217A": {
-    "src": "/assets/tiles/217A.webp",
+    "src": "./assets/tiles/217A.webp",
     "w": 670,
     "h": 539,
     "edges": [
@@ -4709,7 +4709,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "217B": {
-    "src": "/assets/tiles/217B.webp",
+    "src": "./assets/tiles/217B.webp",
     "w": 668,
     "h": 537,
     "edges": [
@@ -4836,7 +4836,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "218A": {
-    "src": "/assets/tiles/218A.webp",
+    "src": "./assets/tiles/218A.webp",
     "w": 664,
     "h": 541,
     "edges": [
@@ -4953,7 +4953,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "218B": {
-    "src": "/assets/tiles/218B.webp",
+    "src": "./assets/tiles/218B.webp",
     "w": 664,
     "h": 538,
     "edges": [
@@ -5070,7 +5070,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "219A": {
-    "src": "/assets/tiles/219A.webp",
+    "src": "./assets/tiles/219A.webp",
     "w": 665,
     "h": 448,
     "edges": [
@@ -5187,7 +5187,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "219B": {
-    "src": "/assets/tiles/219B.webp",
+    "src": "./assets/tiles/219B.webp",
     "w": 663,
     "h": 448,
     "edges": [
@@ -5304,7 +5304,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "220A": {
-    "src": "/assets/tiles/220A.webp",
+    "src": "./assets/tiles/220A.webp",
     "w": 820,
     "h": 544,
     "edges": [
@@ -5431,7 +5431,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "220B": {
-    "src": "/assets/tiles/220B.webp",
+    "src": "./assets/tiles/220B.webp",
     "w": 512,
     "h": 714,
     "edges": [
@@ -5558,7 +5558,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "221A": {
-    "src": "/assets/tiles/221A.webp",
+    "src": "./assets/tiles/221A.webp",
     "w": 667,
     "h": 538,
     "edges": [
@@ -5675,7 +5675,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "221B": {
-    "src": "/assets/tiles/221B.webp",
+    "src": "./assets/tiles/221B.webp",
     "w": 664,
     "h": 533,
     "edges": [
@@ -5792,7 +5792,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "300A": {
-    "src": "/assets/tiles/300A.webp",
+    "src": "./assets/tiles/300A.webp",
     "w": 812,
     "h": 624,
     "edges": [
@@ -5929,7 +5929,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "300B": {
-    "src": "/assets/tiles/300B.webp",
+    "src": "./assets/tiles/300B.webp",
     "w": 912,
     "h": 615,
     "edges": [
@@ -6066,7 +6066,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "301A": {
-    "src": "/assets/tiles/301A.webp",
+    "src": "./assets/tiles/301A.webp",
     "w": 809,
     "h": 714,
     "edges": [
@@ -6213,7 +6213,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "301B": {
-    "src": "/assets/tiles/301B.webp",
+    "src": "./assets/tiles/301B.webp",
     "w": 798,
     "h": 703,
     "edges": [
@@ -6360,7 +6360,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "302A": {
-    "src": "/assets/tiles/302A.webp",
+    "src": "./assets/tiles/302A.webp",
     "w": 809,
     "h": 707,
     "edges": [
@@ -6507,7 +6507,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "302B": {
-    "src": "/assets/tiles/302B.webp",
+    "src": "./assets/tiles/302B.webp",
     "w": 802,
     "h": 699,
     "edges": [
@@ -6654,7 +6654,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "303A": {
-    "src": "/assets/tiles/303A.webp",
+    "src": "./assets/tiles/303A.webp",
     "w": 818,
     "h": 708,
     "edges": [
@@ -6801,7 +6801,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "303B": {
-    "src": "/assets/tiles/303B.webp",
+    "src": "./assets/tiles/303B.webp",
     "w": 813,
     "h": 707,
     "edges": [
@@ -6948,7 +6948,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "304A": {
-    "src": "/assets/tiles/304A.webp",
+    "src": "./assets/tiles/304A.webp",
     "w": 963,
     "h": 611,
     "edges": [
@@ -7095,7 +7095,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "304B": {
-    "src": "/assets/tiles/304B.webp",
+    "src": "./assets/tiles/304B.webp",
     "w": 949,
     "h": 615,
     "edges": [
@@ -7242,7 +7242,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "305A": {
-    "src": "/assets/tiles/305A.webp",
+    "src": "./assets/tiles/305A.webp",
     "w": 674,
     "h": 822,
     "edges": [
@@ -7384,7 +7384,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "305B": {
-    "src": "/assets/tiles/305B.webp",
+    "src": "./assets/tiles/305B.webp",
     "w": 650,
     "h": 781,
     "edges": [
@@ -7531,7 +7531,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "306A": {
-    "src": "/assets/tiles/306A.webp",
+    "src": "./assets/tiles/306A.webp",
     "w": 663,
     "h": 706,
     "edges": [
@@ -7658,7 +7658,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "306B": {
-    "src": "/assets/tiles/306B.webp",
+    "src": "./assets/tiles/306B.webp",
     "w": 662,
     "h": 708,
     "edges": [
@@ -7785,7 +7785,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "307A": {
-    "src": "/assets/tiles/307A.webp",
+    "src": "./assets/tiles/307A.webp",
     "w": 681,
     "h": 809,
     "edges": [
@@ -7932,7 +7932,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "307B": {
-    "src": "/assets/tiles/307B.webp",
+    "src": "./assets/tiles/307B.webp",
     "w": 671,
     "h": 798,
     "edges": [
@@ -8079,7 +8079,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "308A": {
-    "src": "/assets/tiles/308A.webp",
+    "src": "./assets/tiles/308A.webp",
     "w": 816,
     "h": 723,
     "edges": [
@@ -8226,7 +8226,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "308B": {
-    "src": "/assets/tiles/308B.webp",
+    "src": "./assets/tiles/308B.webp",
     "w": 814,
     "h": 700,
     "edges": [
@@ -8373,7 +8373,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "309A": {
-    "src": "/assets/tiles/309A.webp",
+    "src": "./assets/tiles/309A.webp",
     "w": 819,
     "h": 716,
     "edges": [
@@ -8530,7 +8530,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "309B": {
-    "src": "/assets/tiles/309B.webp",
+    "src": "./assets/tiles/309B.webp",
     "w": 814,
     "h": 707,
     "edges": [
@@ -8687,7 +8687,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "310A": {
-    "src": "/assets/tiles/310A.webp",
+    "src": "./assets/tiles/310A.webp",
     "w": 814,
     "h": 622,
     "edges": [
@@ -8824,7 +8824,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "310B": {
-    "src": "/assets/tiles/310B.webp",
+    "src": "./assets/tiles/310B.webp",
     "w": 814,
     "h": 623,
     "edges": [
@@ -8961,7 +8961,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "311A": {
-    "src": "/assets/tiles/311A.webp",
+    "src": "./assets/tiles/311A.webp",
     "w": 813,
     "h": 711,
     "edges": [
@@ -9118,7 +9118,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "311B": {
-    "src": "/assets/tiles/311B.webp",
+    "src": "./assets/tiles/311B.webp",
     "w": 821,
     "h": 717,
     "edges": [
@@ -9275,7 +9275,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "312A": {
-    "src": "/assets/tiles/312A.webp",
+    "src": "./assets/tiles/312A.webp",
     "w": 514,
     "h": 889,
     "edges": [
@@ -9412,7 +9412,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "312B": {
-    "src": "/assets/tiles/312B.webp",
+    "src": "./assets/tiles/312B.webp",
     "w": 509,
     "h": 873,
     "edges": [
@@ -9544,7 +9544,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "313A": {
-    "src": "/assets/tiles/313A.webp",
+    "src": "./assets/tiles/313A.webp",
     "w": 816,
     "h": 534,
     "edges": [
@@ -9671,7 +9671,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "313B": {
-    "src": "/assets/tiles/313B.webp",
+    "src": "./assets/tiles/313B.webp",
     "w": 814,
     "h": 535,
     "edges": [
@@ -9798,7 +9798,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "400A": {
-    "src": "/assets/tiles/400A.webp",
+    "src": "./assets/tiles/400A.webp",
     "w": 810,
     "h": 879,
     "edges": [
@@ -9965,7 +9965,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "400B": {
-    "src": "/assets/tiles/400B.webp",
+    "src": "./assets/tiles/400B.webp",
     "w": 805,
     "h": 965,
     "edges": [
@@ -10132,7 +10132,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "401A": {
-    "src": "/assets/tiles/401A.webp",
+    "src": "./assets/tiles/401A.webp",
     "w": 823,
     "h": 801,
     "edges": [
@@ -10299,7 +10299,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "401B": {
-    "src": "/assets/tiles/401B.webp",
+    "src": "./assets/tiles/401B.webp",
     "w": 821,
     "h": 800,
     "edges": [
@@ -10466,7 +10466,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "402A": {
-    "src": "/assets/tiles/402A.webp",
+    "src": "./assets/tiles/402A.webp",
     "w": 823,
     "h": 898,
     "edges": [
@@ -10643,7 +10643,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "402B": {
-    "src": "/assets/tiles/402B.webp",
+    "src": "./assets/tiles/402B.webp",
     "w": 814,
     "h": 886,
     "edges": [
@@ -10820,7 +10820,7 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     ]
   },
   "C1A": {
-    "src": "/assets/tiles/C1A.webp",
+    "src": "./assets/tiles/C1A.webp",
     "w": 931,
     "h": 955,
     "edges": []

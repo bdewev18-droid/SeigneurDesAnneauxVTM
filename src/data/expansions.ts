@@ -24,7 +24,7 @@ export const CAMPAIGNS: CampaignDefinition[] = [
     name: "Les Os d'Arnor",
     expansion: 'base',
     requirement: 'Boîte de base',
-    banner: '/assets/campaigns/bones_of_arnor.webp',
+    banner: './assets/campaigns/bones_of_arnor.webp',
     synopsis:
       "D'anciens royaumes, maintenant en ruines, recouvraient jadis le Royaume d'Arnor. Halbarad, capitaine du guet du Nord, demande votre aide alors qu'une ombre envahit les frontières.",
   },
@@ -33,7 +33,7 @@ export const CAMPAIGNS: CampaignDefinition[] = [
     name: 'À la Poursuite de la Couronne de Braises',
     expansion: 'base',
     requirement: 'Boîte de base (DLC)',
-    banner: '/assets/campaigns/hunt_ember_crown.webp',
+    banner: './assets/campaigns/hunt_ember_crown.webp',
     synopsis:
       'Des Wargs en maraude envahissent les routes du Pays de Bree. Le Thain de la Comté est troublé par d’étranges visiteurs : il vous incombe de garder la Comté en sécurité.',
   },
@@ -42,7 +42,7 @@ export const CAMPAIGNS: CampaignDefinition[] = [
     name: 'Sombres Chemins',
     expansion: 'shadowed_paths',
     requirement: 'Extension Sombres Chemins',
-    banner: '/assets/campaigns/shadowed_paths.webp',
+    banner: './assets/campaigns/shadowed_paths.webp',
     synopsis:
       'Les ténèbres grandissent au cœur de la Forêt Noire et dans les tréfonds des mines abandonnées de la Moria. Des araignées géantes terrorisent ceux qui s’égarent hors des chemins.',
   },
@@ -51,7 +51,7 @@ export const CAMPAIGNS: CampaignDefinition[] = [
     name: 'Le Spectre de Dale',
     expansion: 'shadowed_paths',
     requirement: 'Extension Sombres Chemins (DLC)',
-    banner: '/assets/campaigns/haunting_dale.webp',
+    banner: './assets/campaigns/haunting_dale.webp',
     synopsis:
       'La peur s’empare de la ville de Dale alors qu’une ombre mystérieuse parcourt ses rues pavées. Le roi Bain, fils de Bard, cherche des héros courageux pour découvrir la vérité.',
   },
@@ -60,7 +60,7 @@ export const CAMPAIGNS: CampaignDefinition[] = [
     name: 'Guerre Ouverte',
     expansion: 'spreading_war',
     requirement: 'Extension Guerre Ouverte',
-    banner: '/assets/campaigns/spreading_war.webp',
+    banner: './assets/campaigns/spreading_war.webp',
     synopsis:
       "Les royaumes du Rohan et du Gondor sont harcelés par des troupes de mercenaires. De la côte d'Umbar aux profondeurs de Fangorn, votre aide sera décisive pour la victoire.",
   },
@@ -69,7 +69,7 @@ export const CAMPAIGNS: CampaignDefinition[] = [
     name: 'Promesse Empoisonnée',
     expansion: 'spreading_war',
     requirement: 'Extension Guerre Ouverte (DLC)',
-    banner: '/assets/campaigns/poison_promise.webp',
+    banner: './assets/campaigns/poison_promise.webp',
     synopsis:
       'Des rumeurs de conspiration se répandent dans les vastes plaines du Rohan, entre marais hantés à l’est et Dunlendings à l’ouest. Parviendrez-vous à déjouer les plans des traîtres ?',
   },
