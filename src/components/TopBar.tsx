@@ -15,6 +15,7 @@ import {
   ChevronRight,
   BookOpen,
   Flame,
+  Save,
 } from 'lucide-react';
 import { AppMode, GameSession, PlayMode, TurnPhase } from '../types/game';
 import { CloudSyncResult, isSupabaseConfigured, signInWithGoogle, signOutGoogle } from '../lib/supabase';
@@ -30,6 +31,7 @@ interface TopBarProps {
   lastSyncResult: CloudSyncResult | null;
   lang: Language;
   onChangeLang: (lang: Language) => void;
+  onManualSave?: () => Promise<void>;
 }
 
 const PHASE_LABELS: Record<TurnPhase, { label: string; next: TurnPhase; color: string }> = {
@@ -62,10 +64,19 @@ export const TopBar: React.FC<TopBarProps> = ({
   lastSyncResult,
   lang,
   onChangeLang,
+  onManualSave,
 }) => {
   const [authLoading, setAuthLoading] = useState(false);
   const [showSqlModal, setShowSqlModal] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+
+  const handleSaveClick = async () => {
+    if (!onManualSave) return;
+    await onManualSave();
+    setJustSaved(true);
+    setTimeout(() => setJustSaved(false), 1800);
+  };
 
   const handleSignIn = async () => {
     try {
@@ -234,6 +245,30 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
+          )}
+
+          {/* Manual Save Button */}
+          {session && mode !== 'home' && onManualSave && (
+            <button
+              onClick={handleSaveClick}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
+                justSaved
+                  ? 'border-emerald-400/60 bg-emerald-950/60 text-emerald-200'
+                  : 'border-amber-500/35 bg-stone-900 hover:bg-amber-950/40 text-amber-100'
+              }`}
+              title={lang === 'en' ? 'Save now (Local + Cloud)' : 'Sauvegarder maintenant (Local + Cloud)'}
+            >
+              {justSaved ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">
+                {justSaved
+                  ? lang === 'en'
+                    ? 'Saved'
+                    : 'Sauvegardé'
+                  : lang === 'en'
+                  ? 'Save'
+                  : 'Sauvegarder'}
+              </span>
+            </button>
           )}
 
           {/* Language Toggle FR / EN */}

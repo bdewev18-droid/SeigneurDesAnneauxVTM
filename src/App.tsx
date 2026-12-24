@@ -134,6 +134,23 @@ export function App() {
     [activeSession, scheduleCloudSync]
   );
 
+  const handleManualSave = useCallback(async () => {
+    if (!activeSession) return;
+    const stamped: GameSession = {
+      ...activeSession,
+      updatedAt: new Date().toISOString(),
+    };
+    setSessions((prev) => prev.map((s) => (s.id === stamped.id ? stamped : s)));
+    saveLocalSessions(sessions.map((s) => (s.id === stamped.id ? stamped : s)));
+    if (user) {
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+      setSyncStatus('syncing');
+      const result = await upsertCloudSession(user, stamped);
+      setLastSyncResult(result);
+      setSyncStatus(result.ok ? 'synced' : 'error');
+    }
+  }, [activeSession, sessions, user]);
+
   const handleLaunchSession = (session: GameSession, playMode: PlayMode) => {
     setActiveSessionId(session.id);
     setMode(playMode);
@@ -192,6 +209,7 @@ export function App() {
         lastSyncResult={lastSyncResult}
         lang={lang}
         onChangeLang={setLang}
+        onManualSave={handleManualSave}
       />
 
       {mode === 'home' || !activeSession ? (
