@@ -36,6 +36,12 @@ import {
 import { BIOME_STYLES, getRotatedCells, getTileTemplate, TILE_CATALOG } from '../data/tiles';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
 import { getHeroTemplate } from '../data/heroes';
+import {
+  CELL_SIZE,
+  WORLD_TILE_SCALE,
+  computeMagneticEdgeSnap,
+  getTileWorldDimensions,
+} from '../lib/hexSnap';
 import { ENEMY_CATALOG, INTERACTION_TOKENS, TERRAIN_TOKENS } from '../data/tokens';
 import { EXPANSIONS } from '../data/expansions';
 import { uid } from '../lib/gameFactory';
@@ -52,9 +58,6 @@ interface BoardSimulatorProps {
   onUpdateSession: (updater: (s: GameSession) => GameSession) => void;
   compact?: boolean;
 }
-
-const CELL_SIZE = 156;
-const SCAN_SCALE = 0.34;
 
 type PaletteTab = 'tiles' | 'enemies' | 'tokens' | 'scans';
 
@@ -83,6 +86,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const [selectedTokenUid, setSelectedTokenUid] = useState<string | null>(null);
   const [dragState, setDragState] = useState<DragState>(null);
   const [isDropHover, setIsDropHover] = useState(false);
+  const [activeSnapSeam, setActiveSnapSeam] = useState<{ x: number; y: number; angleDeg: number } | null>(null);
 
   const [customAssets, setCustomAssets] = useState<Record<string, CustomTileAsset>>({});
   const [manualScanKey, setManualScanKey] = useState('100A');
@@ -171,22 +175,30 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
   const addTileToBoard = (code: string, side: 'A' | 'B' = 'A', worldPos?: { x: number; y: number }) => {
     const pos = worldPos || getViewportCenterWorld();
-    const assetKey = `${code}${side}`.toUpperCase();
-    const builtinAsset = BUILTIN_TILE_ASSETS[assetKey];
-    const tileW = builtinAsset ? builtinAsset.w * SCAN_SCALE : CELL_SIZE * 2;
-    const tileH = builtinAsset ? builtinAsset.h * SCAN_SCALE : CELL_SIZE * 2;
+    const dims = getTileWorldDimensions(code, side);
+    const tileW = dims ? dims.width : CELL_SIZE * 2;
+    const tileH = dims ? dims.height : CELL_SIZE * 2;
     const rawGridX = (pos.x - tileW / 2) / CELL_SIZE;
     const rawGridY = (pos.y - tileH / 2) / CELL_SIZE;
-    const gridX = board.snapToGrid ? Math.round(rawGridX) : Number(rawGridX.toFixed(2));
-    const gridY = board.snapToGrid ? Math.round(rawGridY) : Number(rawGridY.toFixed(2));
-    const newTile: PlacedTile = {
+
+    const draftTile: PlacedTile = {
       uid: uid(),
       code,
       side,
-      gridX,
-      gridY,
+      gridX: Number(rawGridX.toFixed(3)),
+      gridY: Number(rawGridY.toFixed(3)),
       rotation: 0,
       locked: false,
+    };
+
+    const snapped = board.snapToGrid
+      ? computeMagneticEdgeSnap(draftTile, draftTile.gridX, draftTile.gridY, activeLayer.tiles)
+      : { gridX: draftTile.gridX, gridY: draftTile.gridY, snapped: false };
+
+    const newTile: PlacedTile = {
+      ...draftTile,
+      gridX: snapped.gridX,
+      gridY: snapped.gridY,
     };
     updateActiveLayer((layer) => ({ ...layer, tiles: [...layer.tiles, newTile] }));
     setSelectedTileUid(newTile.uid);
@@ -322,8 +334,19 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         const dyWorld = (e.clientY - dragState.startClientY) / zoom;
         const rawGridX = dragState.origGridX + dxWorld / CELL_SIZE;
         const rawGridY = dragState.origGridY + dyWorld / CELL_SIZE;
-        const nextGridX = board.snapToGrid ? Math.round(rawGridX) : Number(rawGridX.toFixed(3));
-        const nextGridY = board.snapToGrid ? Math.round(rawGridY) : Number(rawGridY.toFixed(3));
+
+        const movingTile = activeLayer.tiles.find((t) => t.uid === dragState.tileUid);
+        let nextGridX = Number(rawGridX.toFixed(3));
+        let nextGridY = Number(rawGridY.toFixed(3));
+
+        if (movingTile && board.snapToGrid) {
+          const snap = computeMagneticEdgeSnap(movingTile, rawGridX, rawGridY, activeLayer.tiles);
+          nextGridX = snap.gridX;
+          nextGridY = snap.gridY;
+          setActiveSnapSeam(snap.seam || null);
+        } else {
+          setActiveSnapSeam(null);
+        }
 
         updateActiveLayer((layer) => ({
           ...layer,
@@ -344,7 +367,10 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         }));
       }
     };
-    const onUp = () => setDragState(null);
+    const onUp = () => {
+      setDragState(null);
+      setActiveSnapSeam(null);
+    };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -924,7 +950,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
               className={`p-1.5 rounded-lg transition ${
                 board.snapToGrid ? 'bg-amber-600/25 text-amber-200' : 'text-stone-400 hover:text-stone-200'
               }`}
-              title="Aimantation grille (emboîtement)"
+              title="Aimantation arête-à-arête (emboîtement magnétique)"
             >
               <Magnet className="w-4 h-4" />
             </button>
@@ -1013,10 +1039,10 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
               const maxR = Math.max(...rotatedCells.map(([, r]) => r));
 
               const width = builtinAsset
-                ? Math.round(builtinAsset.w * SCAN_SCALE)
+                ? Math.round(builtinAsset.w * WORLD_TILE_SCALE)
                 : (maxC + 1) * CELL_SIZE;
               const height = builtinAsset
-                ? Math.round(builtinAsset.h * SCAN_SCALE)
+                ? Math.round(builtinAsset.h * WORLD_TILE_SCALE)
                 : (maxR + 1) * CELL_SIZE;
 
               const sideInfo = tile.side === 'A' ? template.sideA : template.sideB;
@@ -1156,6 +1182,20 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 </div>
               );
             })}
+
+            {/* MAGNETIC EDGE SNAP INDICATOR */}
+            {activeSnapSeam && (
+              <div
+                style={{
+                  left: activeSnapSeam.x,
+                  top: activeSnapSeam.y,
+                  width: 78,
+                  height: 6,
+                  transform: `translate(-50%, -50%) rotate(${activeSnapSeam.angleDeg}deg)`,
+                }}
+                className="absolute z-30 rounded-full bg-amber-300 shadow-[0_0_18px_rgba(251,191,36,0.95)] pointer-events-none"
+              />
+            )}
 
             {/* TOKENS & MINIATURES LAYER */}
             {activeLayer.tokens.map((token) => {

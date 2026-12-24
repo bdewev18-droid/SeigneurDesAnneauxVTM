@@ -307,7 +307,7 @@ export function createNewSession(
         ],
         tokens: [],
       },
-      snapToGrid: false,
+      snapToGrid: true,
       showGrid: false,
       lockAllTiles: false,
     },
