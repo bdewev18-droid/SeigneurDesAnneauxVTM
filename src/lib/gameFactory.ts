@@ -1,5 +1,6 @@
 import {
   AfflictionCard,
+  CampaignId,
   GameSession,
   HeroState,
   PlayMode,
@@ -9,6 +10,7 @@ import {
   BASIC_SKILL_CARDS,
   DAMAGE_DECK_TEMPLATES,
   FEAR_DECK_TEMPLATES,
+  getCampaignByIdOrName,
 } from '../data/expansions';
 import { getHeroTemplate, HERO_CATALOG } from '../data/heroes';
 import { getRoleTemplate, ROLE_CATALOG } from '../data/roles';
@@ -141,10 +143,11 @@ export function drawRandomAffliction(type: 'damage' | 'fear', faceUp = false): A
 
 export function createNewSession(
   name = 'Expédition en Eriador',
-  campaignName = "Les Os d'Arnor",
+  campaignId: CampaignId = 'bones_of_arnor',
   mode: PlayMode = 'both',
   heroIds: string[] = ['aragorn', 'legolas']
 ): GameSession {
+  const campaign = getCampaignByIdOrName(campaignId);
   const party = heroIds.map((id) => createHeroState(id));
 
   const heroTokens = party.map((h, idx) => ({
@@ -161,7 +164,11 @@ export function createNewSession(
   return {
     id: uid(),
     name,
-    campaignName,
+    campaignId: campaign.id,
+    campaignName: campaign.name,
+    chapter: 1,
+    status: 'in_progress',
+    historyNotes: '',
     mode,
     round: 1,
     phase: 'action',

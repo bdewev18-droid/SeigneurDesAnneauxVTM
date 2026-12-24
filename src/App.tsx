@@ -158,6 +158,18 @@ export function App() {
     }
   };
 
+  const handleUpdateSessionById = (id: string, updater: (s: GameSession) => GameSession) => {
+    let updatedRef: GameSession | null = null;
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.id !== id) return s;
+        updatedRef = { ...updater(s), updatedAt: new Date().toISOString() };
+        return updatedRef;
+      })
+    );
+    if (updatedRef) scheduleCloudSync(updatedRef);
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#0c0e0c] text-[#ebe3d0]">
       <TopBar
@@ -178,6 +190,7 @@ export function App() {
           onCreateSession={handleCreateSession}
           onDeleteSession={handleDeleteSession}
           onImportSession={handleImportSession}
+          onUpdateSessionById={handleUpdateSessionById}
         />
       ) : mode === 'board' ? (
         <main className="flex-1 h-[calc(100vh-3.5rem)] overflow-hidden">

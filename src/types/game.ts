@@ -227,10 +227,24 @@ export interface BoardState {
 
 export type TurnPhase = 'action' | 'shadow' | 'rally';
 
+export type CampaignId =
+  | 'bones_of_arnor'
+  | 'hunt_ember_crown'
+  | 'shadowed_paths'
+  | 'haunting_dale'
+  | 'spreading_war'
+  | 'poison_promise';
+
+export type CampaignStatus = 'in_progress' | 'completed' | 'archived';
+
 export interface GameSession {
   id: string;
   name: string;
+  campaignId?: CampaignId;
   campaignName: string;
+  chapter?: number;
+  status?: CampaignStatus;
+  historyNotes?: string;
   mode: PlayMode;
   round: number;
   phase: TurnPhase;

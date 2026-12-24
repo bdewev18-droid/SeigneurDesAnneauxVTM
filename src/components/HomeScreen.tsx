@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Map,
   Layers,
@@ -12,9 +12,13 @@ import {
   Users,
   Check,
   Shield,
+  BookOpen,
+  Trophy,
+  Clock,
+  ScrollText,
 } from 'lucide-react';
-import { GameSession, PlayMode } from '../types/game';
-import { CAMPAIGNS, EXPANSIONS } from '../data/expansions';
+import { CampaignId, CampaignStatus, GameSession, PlayMode } from '../types/game';
+import { CAMPAIGNS, EXPANSIONS, getCampaignByIdOrName } from '../data/expansions';
 import { HERO_CATALOG } from '../data/heroes';
 import { createNewSession } from '../lib/gameFactory';
 
@@ -25,7 +29,23 @@ interface HomeScreenProps {
   onCreateSession: (session: GameSession, mode: PlayMode) => void;
   onDeleteSession: (id: string) => void;
   onImportSession: (session: GameSession) => void;
+  onUpdateSessionById: (id: string, updater: (s: GameSession) => GameSession) => void;
 }
+
+const STATUS_BADGE: Record<CampaignStatus, { label: string; cls: string }> = {
+  in_progress: {
+    label: 'En cours',
+    cls: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
+  },
+  completed: {
+    label: 'Terminée',
+    cls: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45',
+  },
+  archived: {
+    label: 'Archivée',
+    cls: 'bg-stone-700/40 text-stone-300 border-stone-600/50',
+  },
+};
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   sessions,
@@ -34,14 +54,35 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onCreateSession,
   onDeleteSession,
   onImportSession,
+  onUpdateSessionById,
 }) => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [pendingMode, setPendingMode] = useState<PlayMode>('both');
   const [newName, setNewName] = useState('Compagnie de l’Eriador');
-  const [newCampaign, setNewCampaign] = useState(CAMPAIGNS[0].name);
+  const [newCampaignId, setNewCampaignId] = useState<CampaignId>('bones_of_arnor');
   const [selectedHeroes, setSelectedHeroes] = useState<string[]>(['aragorn', 'legolas']);
 
+  const [campaignFilter, setCampaignFilter] = useState<CampaignId | 'all'>('all');
+  const [notesModalSessionId, setNotesModalSessionId] = useState<string | null>(null);
+
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0] || null;
+  const selectedCampaignDef = useMemo(
+    () => getCampaignByIdOrName(newCampaignId),
+    [newCampaignId]
+  );
+
+  const filteredSessions = useMemo(() => {
+    if (campaignFilter === 'all') return sessions;
+    return sessions.filter((s) => {
+      const def = getCampaignByIdOrName(s.campaignId, s.campaignName);
+      return def.id === campaignFilter;
+    });
+  }, [sessions, campaignFilter]);
+
+  const notesSession = useMemo(
+    () => sessions.find((s) => s.id === notesModalSessionId) || null,
+    [sessions, notesModalSessionId]
+  );
 
   const handleEntryClick = (mode: PlayMode) => {
     if (activeSession) {
@@ -50,6 +91,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setPendingMode(mode);
       setShowCreateModal(true);
     }
+  };
+
+  const openNewForCampaign = (cid: CampaignId) => {
+    const def = getCampaignByIdOrName(cid);
+    setNewCampaignId(cid);
+    setNewName(`${def.name} — Groupe 1`);
+    setPendingMode('both');
+    setShowCreateModal(true);
   };
 
   const toggleHeroSelection = (heroId: string) => {
@@ -65,13 +114,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const handleConfirmCreate = () => {
     const created = createNewSession(
-      newName.trim() || 'Nouvelle Campagne',
-      newCampaign,
+      newName.trim() || selectedCampaignDef.name,
+      newCampaignId,
       pendingMode,
       selectedHeroes
     );
     onCreateSession(created, pendingMode);
     setShowCreateModal(false);
+  };
+
+  const cycleStatus = (s: GameSession) => {
+    const current: CampaignStatus = s.status || 'in_progress';
+    const next: CampaignStatus =
+      current === 'in_progress' ? 'completed' : current === 'completed' ? 'archived' : 'in_progress';
+    onUpdateSessionById(s.id, (prev) => ({ ...prev, status: next }));
   };
 
   const handleExport = (session: GameSession) => {
@@ -101,20 +157,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   return (
-    <div className="min-h-[calc(100vh-3.5rem)] bg-middle-earth px-4 py-8 sm:py-12">
+    <div className="min-h-[calc(100vh-3.5rem)] bg-middle-earth px-4 py-8 sm:py-10">
       <div className="max-w-6xl mx-auto space-y-10">
         {/* Hero Header */}
         <div className="text-center space-y-3 max-w-3xl mx-auto">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-amber-500/30 bg-amber-950/30 text-amber-300 text-xs font-medium tracking-wider uppercase">
             <Sparkles className="w-3.5 h-3.5" />
-            Boîte de base + Toutes les extensions
+            Boîte de base + Toutes les extensions • 6 Campagnes
           </div>
           <h1 className="font-display text-3xl sm:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-200 to-amber-500 tracking-wide">
             Voyages en Terre du Milieu
           </h1>
           <p className="font-lore text-lg sm:text-xl text-stone-300/90 leading-relaxed">
             Simulez votre table de jeu sans encombrer le salon, en complément direct de l’application officielle.
-            Choisissez votre mode d’entrée ci-dessous.
           </p>
         </div>
 
@@ -138,7 +193,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </h2>
                 <p className="text-sm text-stone-300/85 mt-2 leading-relaxed">
                   Vous jouez avec vos <strong>vraies cartes physiques</strong>. Simulez uniquement les tuiles
-                  emboîtables (Voyage & Combat), les pions, les terrains et les ennemis.
+                  hexagonales (Voyage & Combat), les pions, les terrains et les ennemis.
                 </p>
               </div>
             </div>
@@ -208,15 +263,107 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </button>
         </div>
 
+        {/* 6 Official Stories History Overview */}
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-lg font-bold text-amber-100 flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-amber-400" />
+                Les 6 Histoires — Historique de Campagnes
+              </h3>
+              <p className="text-xs text-stone-400">
+                Cliquez sur une histoire pour filtrer vos sauvegardes ou lancer une nouvelle campagne dessus.
+              </p>
+            </div>
+            {campaignFilter !== 'all' && (
+              <button
+                onClick={() => setCampaignFilter('all')}
+                className="text-xs px-3 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-200 border border-stone-700"
+              >
+                Afficher les 6 histoires ({sessions.length})
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {CAMPAIGNS.map((c) => {
+              const related = sessions.filter(
+                (s) => getCampaignByIdOrName(s.campaignId, s.campaignName).id === c.id
+              );
+              const completedCount = related.filter((s) => s.status === 'completed').length;
+              const isActiveFilter = campaignFilter === c.id;
+              return (
+                <div
+                  key={c.id}
+                  onClick={() => setCampaignFilter(isActiveFilter ? 'all' : c.id)}
+                  className={`group rounded-xl overflow-hidden border cursor-pointer transition relative flex flex-col justify-between ${
+                    isActiveFilter
+                      ? 'border-amber-400 ring-2 ring-amber-400/35 bg-amber-950/30'
+                      : 'border-stone-800 hover:border-amber-500/45 bg-stone-950/70'
+                  }`}
+                >
+                  <div className="h-20 relative overflow-hidden">
+                    <img
+                      src={c.banner}
+                      alt={c.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
+                    <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
+                      {completedCount > 0 && (
+                        <span
+                          className="px-1.5 py-0.5 rounded bg-emerald-600/80 text-white text-[9px] font-bold flex items-center gap-0.5"
+                          title="Campagne(s) terminée(s)"
+                        >
+                          <Trophy className="w-2.5 h-2.5" />
+                          {completedCount}
+                        </span>
+                      )}
+                      {related.length > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-black/75 border border-amber-400/40 text-amber-200 text-[9px] font-bold">
+                          {related.length}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="p-2 flex flex-col justify-between flex-1 gap-1.5">
+                    <div>
+                      <div className="font-display text-[11px] font-bold text-amber-100 leading-tight line-clamp-2">
+                        {c.name}
+                      </div>
+                      <div className="text-[9px] text-stone-400 mt-0.5 truncate">{c.requirement}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openNewForCampaign(c.id);
+                      }}
+                      className="w-full py-1 rounded bg-stone-900 hover:bg-amber-600/30 border border-stone-700/80 hover:border-amber-500/50 text-[10px] text-stone-300 hover:text-amber-100 transition"
+                    >
+                      + Nouvelle partie
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
         {/* Saved Sessions Section */}
         <section className="parchment-panel rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="font-display text-lg font-bold text-amber-100">
-                Mes Parties & Campagnes
+                Mes Parties Sauvegardées
+                {campaignFilter !== 'all' && (
+                  <span className="ml-2 text-sm font-normal text-amber-300">
+                    — {getCampaignByIdOrName(campaignFilter).name}
+                  </span>
+                )}
               </h3>
               <p className="text-xs text-stone-400">
-                Sauvegarde automatique locale + synchronisation Supabase lorsque vous êtes connecté avec Google.
+                Sauvegarde automatique locale + synchronisation Supabase (Google).
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -238,92 +385,174 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           </div>
 
-          {sessions.length === 0 ? (
+          {filteredSessions.length === 0 ? (
             <div className="text-center py-8 border border-dashed border-stone-700/80 rounded-xl text-stone-400 text-sm">
-              Aucune partie enregistrée pour l’instant. Cliquez sur une des 3 entrées ou sur « Nouvelle Partie ».
+              {sessions.length === 0
+                ? 'Aucune partie enregistrée pour l’instant. Cliquez sur une des 3 entrées ou sur une des 6 histoires ci-dessus.'
+                : 'Aucune sauvegarde pour cette histoire. Cliquez sur « + Nouvelle partie » pour la commencer.'}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {sessions.map((s) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {filteredSessions.map((s) => {
                 const isSelected = activeSession?.id === s.id;
+                const campaignDef = getCampaignByIdOrName(s.campaignId, s.campaignName);
+                const status: CampaignStatus = s.status || 'in_progress';
+                const statusInfo = STATUS_BADGE[status];
+                const chapter = s.chapter ?? 1;
+                const dateStr = new Date(s.updatedAt).toLocaleDateString('fr-FR', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
+
                 return (
                   <div
                     key={s.id}
-                    className={`rounded-xl p-4 border transition flex flex-col justify-between gap-3 ${
+                    className={`rounded-xl overflow-hidden border transition flex flex-col justify-between ${
                       isSelected
-                        ? 'bg-amber-950/20 border-amber-500/45'
-                        : 'bg-stone-900/50 border-stone-800 hover:border-stone-700'
+                        ? 'bg-amber-950/20 border-amber-500/50'
+                        : 'bg-stone-900/55 border-stone-800 hover:border-stone-700'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="font-display font-bold text-amber-100">{s.name}</h4>
-                          {isSelected && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                              Active
-                            </span>
-                          )}
+                    {/* Campaign Artwork Strip */}
+                    <div className="h-20 relative overflow-hidden">
+                      <img
+                        src={campaignDef.banner}
+                        alt={campaignDef.name}
+                        className="w-full h-full object-cover opacity-80"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/30" />
+                      <div className="absolute inset-0 p-3 flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[10px] uppercase tracking-wider text-amber-300/90 font-semibold truncate">
+                            {campaignDef.name}
+                          </div>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <h4 className="font-display font-bold text-amber-100 truncate">{s.name}</h4>
+                            {isSelected && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200 border border-amber-400/40 shrink-0">
+                                Active
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-stone-300/80 flex items-center gap-1.5 mt-0.5">
+                            <Clock className="w-3 h-3 opacity-70" />
+                            <span>{dateStr}</span>
+                          </div>
                         </div>
-                        <div className="text-xs text-stone-400 mt-0.5">
-                          {s.campaignName} • Tour {s.round} • {s.board.journey.tiles.length} tuile(s)
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            onClick={() => cycleStatus(s)}
+                            className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold transition ${statusInfo.cls}`}
+                            title="Cliquer pour changer le statut (En cours / Terminée / Archivée)"
+                          >
+                            {statusInfo.label}
+                          </button>
+                          <button
+                            onClick={() => setNotesModalSessionId(s.id)}
+                            className="p-1.5 rounded-lg bg-black/50 text-stone-300 hover:text-amber-200 transition"
+                            title="Journal & Chapitre"
+                          >
+                            <ScrollText className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleExport(s)}
+                            className="p-1.5 rounded-lg bg-black/50 text-stone-300 hover:text-amber-200 transition"
+                            title="Exporter JSON"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (confirm(`Supprimer la partie « ${s.name} » ?`)) {
+                                onDeleteSession(s.id);
+                              }
+                            }}
+                            className="p-1.5 rounded-lg bg-black/50 text-stone-300 hover:text-red-400 transition"
+                            title="Supprimer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
-                        <div className="flex flex-wrap gap-1.5 mt-2">
-                          {s.party.map((h) => (
-                            <span
-                              key={h.uid}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-stone-800/90 border border-stone-700 text-stone-200"
-                            >
-                              <span
-                                className="w-2 h-2 rounded-full"
-                                style={{ backgroundColor: h.color }}
-                              />
-                              {h.name}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => handleExport(s)}
-                          className="p-1.5 rounded-lg text-stone-400 hover:text-amber-200 hover:bg-stone-800 transition"
-                          title="Exporter JSON"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => {
-                            if (confirm(`Supprimer la partie « ${s.name} » ?`)) {
-                              onDeleteSession(s.id);
-                            }
-                          }}
-                          className="p-1.5 rounded-lg text-stone-400 hover:text-red-400 hover:bg-red-950/40 transition"
-                          title="Supprimer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 pt-2 border-t border-stone-800/80">
-                      <button
-                        onClick={() => onLaunchSession(s, 'board')}
-                        className="flex-1 py-1.5 rounded-lg bg-stone-800/80 hover:bg-emerald-950/60 border border-stone-700 hover:border-emerald-500/40 text-xs text-stone-200 hover:text-emerald-200 transition"
-                      >
-                        Plateau
-                      </button>
-                      <button
-                        onClick={() => onLaunchSession(s, 'deck')}
-                        className="flex-1 py-1.5 rounded-lg bg-stone-800/80 hover:bg-sky-950/60 border border-stone-700 hover:border-sky-500/40 text-xs text-stone-200 hover:text-sky-200 transition"
-                      >
-                        Deck
-                      </button>
-                      <button
-                        onClick={() => onLaunchSession(s, 'both')}
-                        className="flex-1 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-xs font-semibold text-amber-200 transition"
-                      >
-                        Deck + Plateau
-                      </button>
+                    {/* Details + Party + Launch buttons */}
+                    <div className="p-3.5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-1.5 text-stone-300">
+                          <span>Chapitre</span>
+                          <button
+                            onClick={() =>
+                              onUpdateSessionById(s.id, (prev) => ({
+                                ...prev,
+                                chapter: Math.max(1, (prev.chapter ?? 1) - 1),
+                              }))
+                            }
+                            className="w-5 h-5 rounded bg-stone-800 hover:bg-stone-700 text-xs font-bold"
+                          >
+                            -
+                          </button>
+                          <span className="font-bold text-amber-200 min-w-[16px] text-center">{chapter}</span>
+                          <button
+                            onClick={() =>
+                              onUpdateSessionById(s.id, (prev) => ({
+                                ...prev,
+                                chapter: (prev.chapter ?? 1) + 1,
+                              }))
+                            }
+                            className="w-5 h-5 rounded bg-stone-800 hover:bg-stone-700 text-xs font-bold"
+                          >
+                            +
+                          </button>
+                          <span className="text-stone-500 mx-1">•</span>
+                          <span className="text-stone-400">
+                            Tour {s.round} • {s.board.journey.tiles.length} tuile(s)
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {s.party.map((h) => (
+                          <span
+                            key={h.uid}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-stone-800/90 border border-stone-700 text-stone-200"
+                          >
+                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: h.color }} />
+                            {h.name}
+                          </span>
+                        ))}
+                      </div>
+
+                      {s.historyNotes && (
+                        <div className="text-[11px] text-stone-400 italic line-clamp-2 bg-stone-950/50 rounded-lg px-2.5 py-1.5 border border-stone-800/70">
+                          « {s.historyNotes} »
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-1.5 pt-2 border-t border-stone-800/80">
+                        <button
+                          onClick={() => onLaunchSession(s, 'board')}
+                          className="flex-1 py-1.5 rounded-lg bg-stone-800/80 hover:bg-emerald-950/60 border border-stone-700 hover:border-emerald-500/40 text-xs text-stone-200 hover:text-emerald-200 transition"
+                        >
+                          Plateau
+                        </button>
+                        <button
+                          onClick={() => onLaunchSession(s, 'deck')}
+                          className="flex-1 py-1.5 rounded-lg bg-stone-800/80 hover:bg-sky-950/60 border border-stone-700 hover:border-sky-500/40 text-xs text-stone-200 hover:text-sky-200 transition"
+                        >
+                          Deck
+                        </button>
+                        <button
+                          onClick={() => onLaunchSession(s, 'both')}
+                          className="flex-1 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-xs font-semibold text-amber-200 transition"
+                        >
+                          Deck + Plateau
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -333,10 +562,55 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </section>
       </div>
 
-      {/* Create Session Modal */}
+      {/* Campaign Notes / History Modal */}
+      {notesSession && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="parchment-panel rounded-2xl max-w-lg w-full p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-lg font-bold text-amber-200">
+                  Journal de Campagne — {notesSession.name}
+                </h3>
+                <p className="text-xs text-stone-400">
+                  {getCampaignByIdOrName(notesSession.campaignId, notesSession.campaignName).name} • Chapitre{' '}
+                  {notesSession.chapter ?? 1}
+                </p>
+              </div>
+              <button
+                onClick={() => setNotesModalSessionId(null)}
+                className="text-stone-400 hover:text-white px-2 py-1"
+              >
+                ✕
+              </button>
+            </div>
+            <textarea
+              rows={6}
+              value={notesSession.historyNotes || ''}
+              onChange={(e) =>
+                onUpdateSessionById(notesSession.id, (prev) => ({
+                  ...prev,
+                  historyNotes: e.target.value,
+                }))
+              }
+              placeholder="Notez vos choix d'histoire, objets trouvés, titres gagnés, chapitre en cours..."
+              className="w-full p-3 rounded-xl bg-stone-900 border border-stone-700 focus:border-amber-500 outline-none text-sm text-stone-100"
+            />
+            <div className="flex justify-end">
+              <button
+                onClick={() => setNotesModalSessionId(null)}
+                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-stone-950 font-semibold text-xs"
+              >
+                Enregistrer & Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create Session Modal with 6 Official Stories */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="parchment-panel rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5">
+          <div className="parchment-panel rounded-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-5">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-xl font-bold text-amber-200">
                 Nouvelle Campagne / Partie
@@ -349,30 +623,61 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs text-stone-400 mb-1">Nom de la partie</label>
-                <input
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-stone-900 border border-stone-700 focus:border-amber-500 outline-none text-sm text-stone-100"
-                  placeholder="Ex: Soirée Vendredi — Arnor"
-                />
+            {/* 6 Official Stories Picker */}
+            <div className="space-y-2">
+              <label className="block text-xs text-stone-400 font-semibold">
+                Choisir une des 6 Histoires officielles
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {CAMPAIGNS.map((c) => {
+                  const selected = newCampaignId === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setNewCampaignId(c.id);
+                        setNewName(`${c.name} — Groupe 1`);
+                      }}
+                      className={`rounded-xl overflow-hidden border text-left transition relative ${
+                        selected
+                          ? 'border-amber-400 ring-2 ring-amber-400/40 bg-amber-950/30'
+                          : 'border-stone-800 hover:border-stone-600 bg-stone-900/70'
+                      }`}
+                    >
+                      <div className="h-16 relative overflow-hidden">
+                        <img src={c.banner} alt={c.name} className="w-full h-full object-cover" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
+                        {selected && (
+                          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-amber-500 text-stone-950 flex items-center justify-center">
+                            <Check className="w-3.5 h-3.5" />
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-2">
+                        <div className="font-display text-xs font-bold text-amber-100 leading-tight">
+                          {c.name}
+                        </div>
+                        <div className="text-[10px] text-stone-400 mt-0.5">{c.requirement}</div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-              <div>
-                <label className="block text-xs text-stone-400 mb-1">Campagne officielle</label>
-                <select
-                  value={newCampaign}
-                  onChange={(e) => setNewCampaign(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-stone-900 border border-stone-700 focus:border-amber-500 outline-none text-sm text-stone-100"
-                >
-                  {CAMPAIGNS.map((c) => (
-                    <option key={c.id} value={c.name}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+              <div className="text-xs font-lore text-stone-300/90 bg-stone-950/60 border border-stone-800 rounded-xl px-3 py-2">
+                <strong className="text-amber-300 font-sans">{selectedCampaignDef.name} :</strong>{' '}
+                {selectedCampaignDef.synopsis}
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-stone-400 mb-1">Nom de cette sauvegarde</label>
+              <input
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-stone-900 border border-stone-700 focus:border-amber-500 outline-none text-sm text-stone-100"
+                placeholder="Ex: Les Os d'Arnor — Soirée Vendredi"
+              />
             </div>
 
             <div>
@@ -383,7 +688,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </label>
                 <span className="text-[11px] text-stone-500">Modifiable à tout moment en partie</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1">
                 {HERO_CATALOG.map((hero) => {
                   const active = selectedHeroes.includes(hero.id);
                   const exp = EXPANSIONS[hero.expansion];
@@ -392,7 +697,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       key={hero.id}
                       type="button"
                       onClick={() => toggleHeroSelection(hero.id)}
-                      className={`p-2.5 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
+                      className={`p-2 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
                         active
                           ? 'bg-amber-600/20 border-amber-400/60 text-amber-100'
                           : 'bg-stone-900/70 border-stone-800 text-stone-300 hover:border-stone-600'
