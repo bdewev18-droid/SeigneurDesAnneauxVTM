@@ -79,6 +79,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const [selectedTileUid, setSelectedTileUid] = useState<string | null>(null);
   const [selectedTokenUid, setSelectedTokenUid] = useState<string | null>(null);
   const [dragState, setDragState] = useState<DragState>(null);
+  const [isDropHover, setIsDropHover] = useState(false);
 
   const [customAssets, setCustomAssets] = useState<Record<string, CustomTileAsset>>({});
   const [manualScanKey, setManualScanKey] = useState('100A');
@@ -155,10 +156,26 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     };
   };
 
-  const addTileToBoard = (code: string, side: 'A' | 'B' = 'A') => {
-    const center = getViewportCenterWorld();
-    const gridX = Math.round(center.x / CELL_SIZE) - 1;
-    const gridY = Math.round(center.y / CELL_SIZE);
+  const clientToWorld = (clientX: number, clientY: number) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const localX = rect ? clientX - rect.left : clientX;
+    const localY = rect ? clientY - rect.top : clientY;
+    return {
+      x: (localX - pan.x) / zoom,
+      y: (localY - pan.y) / zoom,
+    };
+  };
+
+  const addTileToBoard = (code: string, side: 'A' | 'B' = 'A', worldPos?: { x: number; y: number }) => {
+    const pos = worldPos || getViewportCenterWorld();
+    const assetKey = `${code}${side}`.toUpperCase();
+    const builtinAsset = BUILTIN_TILE_ASSETS[assetKey];
+    const tileW = builtinAsset ? builtinAsset.w * SCAN_SCALE : CELL_SIZE * 2;
+    const tileH = builtinAsset ? builtinAsset.h * SCAN_SCALE : CELL_SIZE * 2;
+    const rawGridX = (pos.x - tileW / 2) / CELL_SIZE;
+    const rawGridY = (pos.y - tileH / 2) / CELL_SIZE;
+    const gridX = board.snapToGrid ? Math.round(rawGridX) : Number(rawGridX.toFixed(2));
+    const gridY = board.snapToGrid ? Math.round(rawGridY) : Number(rawGridY.toFixed(2));
     const newTile: PlacedTile = {
       uid: uid(),
       code,
@@ -204,15 +221,15 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     if (selectedTileUid === tileUid) setSelectedTileUid(null);
   };
 
-  const spawnToken = (token: Omit<PlacedToken, 'uid' | 'x' | 'y'>) => {
-    const center = getViewportCenterWorld();
-    const jitterX = (Math.random() - 0.5) * 40;
-    const jitterY = (Math.random() - 0.5) * 40;
+  const spawnToken = (token: Omit<PlacedToken, 'uid' | 'x' | 'y'>, worldPos?: { x: number; y: number }) => {
+    const pos = worldPos || getViewportCenterWorld();
+    const jitterX = worldPos ? 0 : (Math.random() - 0.5) * 40;
+    const jitterY = worldPos ? 0 : (Math.random() - 0.5) * 40;
     const placed: PlacedToken = {
       ...token,
       uid: uid(),
-      x: Math.round(center.x + jitterX),
-      y: Math.round(center.y + jitterY),
+      x: Math.round(pos.x + jitterX),
+      y: Math.round(pos.y + jitterY),
     };
     updateActiveLayer((layer) => ({ ...layer, tokens: [...layer.tokens, placed] }));
     setSelectedTokenUid(placed.uid);
@@ -250,6 +267,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
   const handleTilePointerDown = (e: React.PointerEvent, tile: PlacedTile) => {
     e.stopPropagation();
+    e.preventDefault();
     setSelectedTileUid(tile.uid);
     setSelectedTokenUid(null);
     if (board.lockAllTiles || tile.locked) return;
@@ -265,6 +283,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
   const handleTokenPointerDown = (e: React.PointerEvent, token: PlacedToken) => {
     e.stopPropagation();
+    e.preventDefault();
     setSelectedTokenUid(token.uid);
     setSelectedTileUid(null);
     setDragState({
@@ -277,43 +296,80 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     });
   };
 
-  const handlePointerMove = (e: React.PointerEvent) => {
+  // Global pointer tracking while dragging so fast movements never lose drag
+  useEffect(() => {
     if (!dragState) return;
-    if (dragState.kind === 'pan') {
-      setPan({
-        x: dragState.startPanX + (e.clientX - dragState.startClientX),
-        y: dragState.startPanY + (e.clientY - dragState.startClientY),
-      });
-    } else if (dragState.kind === 'tile') {
-      const dxWorld = (e.clientX - dragState.startClientX) / zoom;
-      const dyWorld = (e.clientY - dragState.startClientY) / zoom;
-      const rawGridX = dragState.origGridX + dxWorld / CELL_SIZE;
-      const rawGridY = dragState.origGridY + dyWorld / CELL_SIZE;
-      const nextGridX = board.snapToGrid ? Math.round(rawGridX) : Number(rawGridX.toFixed(2));
-      const nextGridY = board.snapToGrid ? Math.round(rawGridY) : Number(rawGridY.toFixed(2));
+    const onMove = (e: PointerEvent) => {
+      if (dragState.kind === 'pan') {
+        setPan({
+          x: dragState.startPanX + (e.clientX - dragState.startClientX),
+          y: dragState.startPanY + (e.clientY - dragState.startClientY),
+        });
+      } else if (dragState.kind === 'tile') {
+        const dxWorld = (e.clientX - dragState.startClientX) / zoom;
+        const dyWorld = (e.clientY - dragState.startClientY) / zoom;
+        const rawGridX = dragState.origGridX + dxWorld / CELL_SIZE;
+        const rawGridY = dragState.origGridY + dyWorld / CELL_SIZE;
+        const nextGridX = board.snapToGrid ? Math.round(rawGridX) : Number(rawGridX.toFixed(3));
+        const nextGridY = board.snapToGrid ? Math.round(rawGridY) : Number(rawGridY.toFixed(3));
 
-      updateActiveLayer((layer) => ({
-        ...layer,
-        tiles: layer.tiles.map((t) =>
-          t.uid === dragState.tileUid ? { ...t, gridX: nextGridX, gridY: nextGridY } : t
-        ),
-      }));
-    } else if (dragState.kind === 'token') {
-      const dxWorld = (e.clientX - dragState.startClientX) / zoom;
-      const dyWorld = (e.clientY - dragState.startClientY) / zoom;
-      updateActiveLayer((layer) => ({
-        ...layer,
-        tokens: layer.tokens.map((t) =>
-          t.uid === dragState.tokenUid
-            ? { ...t, x: Math.round(dragState.origX + dxWorld), y: Math.round(dragState.origY + dyWorld) }
-            : t
-        ),
-      }));
-    }
+        updateActiveLayer((layer) => ({
+          ...layer,
+          tiles: layer.tiles.map((t) =>
+            t.uid === dragState.tileUid ? { ...t, gridX: nextGridX, gridY: nextGridY } : t
+          ),
+        }));
+      } else if (dragState.kind === 'token') {
+        const dxWorld = (e.clientX - dragState.startClientX) / zoom;
+        const dyWorld = (e.clientY - dragState.startClientY) / zoom;
+        updateActiveLayer((layer) => ({
+          ...layer,
+          tokens: layer.tokens.map((t) =>
+            t.uid === dragState.tokenUid
+              ? { ...t, x: Math.round(dragState.origX + dxWorld), y: Math.round(dragState.origY + dyWorld) }
+              : t
+          ),
+        }));
+      }
+    };
+    const onUp = () => setDragState(null);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  });
+
+  // HTML5 Drag & Drop from left palette onto the board canvas
+  const handleCanvasDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    if (!isDropHover) setIsDropHover(true);
   };
 
-  const handlePointerUp = () => {
-    setDragState(null);
+  const handleCanvasDragLeave = () => {
+    setIsDropHover(false);
+  };
+
+  const handleCanvasDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDropHover(false);
+    const raw = e.dataTransfer.getData('application/vtm-board-item');
+    if (!raw) return;
+    try {
+      const payload = JSON.parse(raw);
+      const worldPos = clientToWorld(e.clientX, e.clientY);
+      if (payload.kind === 'tile' && payload.code) {
+        addTileToBoard(payload.code, payload.side || 'A', worldPos);
+      } else if (payload.kind === 'token' && payload.token) {
+        spawnToken(payload.token, worldPos);
+      }
+    } catch {
+      // ignore invalid drag payload
+    }
   };
 
   const handleWheel = (e: React.WheelEvent) => {
@@ -452,7 +508,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                   <span>
                     {board.activeMap === 'journey' ? 'Tuiles de Voyage' : 'Plateaux de Combat'} ({filteredTiles.length})
                   </span>
-                  <span className="text-amber-400/80">Clic A / B pour poser</span>
+                  <span className="text-amber-400/80">Clic ou Glisser-déposer</span>
                 </div>
                 {filteredTiles.map((tile) => {
                   const keyA = `${tile.code}A`.toUpperCase();
@@ -483,29 +539,45 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
                         <button
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData(
+                              'application/vtm-board-item',
+                              JSON.stringify({ kind: 'tile', code: tile.code, side: 'A' })
+                            );
+                            e.dataTransfer.effectAllowed = 'copy';
+                          }}
                           onClick={() => addTileToBoard(tile.code, 'A')}
-                          className="px-2 py-1.5 rounded-lg bg-stone-800/90 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/50 text-left transition space-y-1"
+                          className="px-2 py-1.5 rounded-lg bg-stone-800/90 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/50 text-left transition space-y-1 cursor-grab active:cursor-grabbing"
                         >
                           <div className="flex items-center justify-between text-[11px] font-bold text-amber-100">
                             <span>Face A</span>
                             {scanA && <span className="text-[9px] text-emerald-400">HD</span>}
                           </div>
                           {scanA ? (
-                            <img src={scanA} alt={keyA} loading="lazy" className="w-full h-12 object-contain" />
+                            <img src={scanA} alt={keyA} loading="lazy" className="w-full h-12 object-contain pointer-events-none" />
                           ) : (
                             <div className="text-[10px] text-stone-400 truncate">{tile.sideA.label}</div>
                           )}
                         </button>
                         <button
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData(
+                              'application/vtm-board-item',
+                              JSON.stringify({ kind: 'tile', code: tile.code, side: 'B' })
+                            );
+                            e.dataTransfer.effectAllowed = 'copy';
+                          }}
                           onClick={() => addTileToBoard(tile.code, 'B')}
-                          className="px-2 py-1.5 rounded-lg bg-stone-800/90 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/50 text-left transition space-y-1"
+                          className="px-2 py-1.5 rounded-lg bg-stone-800/90 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/50 text-left transition space-y-1 cursor-grab active:cursor-grabbing"
                         >
                           <div className="flex items-center justify-between text-[11px] font-bold text-amber-100">
                             <span>Face B</span>
                             {scanB && <span className="text-[9px] text-emerald-400">HD</span>}
                           </div>
                           {scanB ? (
-                            <img src={scanB} alt={keyB} loading="lazy" className="w-full h-12 object-contain" />
+                            <img src={scanB} alt={keyB} loading="lazy" className="w-full h-12 object-contain pointer-events-none" />
                           ) : (
                             <div className="text-[10px] text-stone-400 truncate">{tile.sideB.label}</div>
                           )}
@@ -550,24 +622,32 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                   </button>
                 </div>
 
-                {filteredEnemies.map((en) => (
+                {filteredEnemies.map((en) => {
+                  const enemyPayload = {
+                    category: 'enemy' as const,
+                    templateId: en.id,
+                    label: en.name,
+                    color: en.color,
+                    count: en.isBoss ? 1 : 2,
+                    maxCount: en.maxCount,
+                    damage: 0,
+                    maxHp: en.baseHp,
+                    elite: Boolean(en.isBoss),
+                    conditions: [],
+                  };
+                  return (
                   <button
                     key={en.id}
-                    onClick={() =>
-                      spawnToken({
-                        category: 'enemy',
-                        templateId: en.id,
-                        label: en.name,
-                        color: en.color,
-                        count: en.isBoss ? 1 : 2,
-                        maxCount: en.maxCount,
-                        damage: 0,
-                        maxHp: en.baseHp,
-                        elite: Boolean(en.isBoss),
-                        conditions: [],
-                      })
-                    }
-                    className="w-full p-2.5 rounded-xl bg-stone-900/75 hover:bg-red-950/35 border border-stone-800 hover:border-red-500/40 text-left transition flex items-center justify-between gap-2"
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(
+                        'application/vtm-board-item',
+                        JSON.stringify({ kind: 'token', token: enemyPayload })
+                      );
+                      e.dataTransfer.effectAllowed = 'copy';
+                    }}
+                    onClick={() => spawnToken(enemyPayload)}
+                    className="w-full p-2.5 rounded-xl bg-stone-900/75 hover:bg-red-950/35 border border-stone-800 hover:border-red-500/40 text-left transition flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-stone-100 truncate flex items-center gap-1.5">
@@ -582,7 +662,8 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                       max {en.maxCount}
                     </span>
                   </button>
-                ))}
+                  );
+                })}
               </>
             )}
 
@@ -594,19 +675,27 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                     Héros de la Troupe
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
-                    {party.map((h) => (
+                    {party.map((h) => {
+                      const payload = {
+                        category: 'hero' as const,
+                        templateId: h.heroId,
+                        label: h.name,
+                        color: h.color,
+                        heroUid: h.uid,
+                      };
+                      return (
                       <button
                         key={h.uid}
-                        onClick={() =>
-                          spawnToken({
-                            category: 'hero',
-                            templateId: h.heroId,
-                            label: h.name,
-                            color: h.color,
-                            heroUid: h.uid,
-                          })
-                        }
-                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 text-xs font-medium text-stone-100 flex items-center gap-2 transition"
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData(
+                            'application/vtm-board-item',
+                            JSON.stringify({ kind: 'token', token: payload })
+                          );
+                          e.dataTransfer.effectAllowed = 'copy';
+                        }}
+                        onClick={() => spawnToken(payload)}
+                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 text-xs font-medium text-stone-100 flex items-center gap-2 transition cursor-grab active:cursor-grabbing"
                       >
                         <span
                           className="w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center text-white shrink-0"
@@ -616,7 +705,8 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                         </span>
                         <span className="truncate">{h.name}</span>
                       </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -625,24 +715,33 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                     Pions d’Interaction
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
-                    {INTERACTION_TOKENS.map((tok) => (
+                    {INTERACTION_TOKENS.map((tok) => {
+                      const payload = {
+                        category: 'interaction' as const,
+                        templateId: tok.id,
+                        label: tok.label,
+                        color: tok.color,
+                        icon: tok.emoji,
+                      };
+                      return (
                       <button
                         key={tok.id}
-                        onClick={() =>
-                          spawnToken({
-                            category: 'interaction',
-                            templateId: tok.id,
-                            label: tok.label,
-                            color: tok.color,
-                            icon: tok.emoji,
-                          })
-                        }
-                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 text-xs text-stone-200 flex items-center gap-1.5 transition"
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData(
+                            'application/vtm-board-item',
+                            JSON.stringify({ kind: 'token', token: payload })
+                          );
+                          e.dataTransfer.effectAllowed = 'copy';
+                        }}
+                        onClick={() => spawnToken(payload)}
+                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 text-xs text-stone-200 flex items-center gap-1.5 transition cursor-grab active:cursor-grabbing"
                       >
                         <span>{tok.emoji}</span>
                         <span className="truncate">{tok.label}</span>
                       </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -651,24 +750,33 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                     Terrains & Obstacles
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
-                    {TERRAIN_TOKENS.map((ter) => (
+                    {TERRAIN_TOKENS.map((ter) => {
+                      const payload = {
+                        category: 'terrain' as const,
+                        templateId: ter.id,
+                        label: ter.label,
+                        color: ter.color,
+                        icon: ter.emoji,
+                      };
+                      return (
                       <button
                         key={ter.id}
-                        onClick={() =>
-                          spawnToken({
-                            category: 'terrain',
-                            templateId: ter.id,
-                            label: ter.label,
-                            color: ter.color,
-                            icon: ter.emoji,
-                          })
-                        }
-                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 text-xs text-stone-200 flex items-center gap-1.5 transition"
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData(
+                            'application/vtm-board-item',
+                            JSON.stringify({ kind: 'token', token: payload })
+                          );
+                          e.dataTransfer.effectAllowed = 'copy';
+                        }}
+                        onClick={() => spawnToken(payload)}
+                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 text-xs text-stone-200 flex items-center gap-1.5 transition cursor-grab active:cursor-grabbing"
                       >
                         <span>{ter.emoji}</span>
                         <span className="truncate">{ter.label}</span>
                       </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -854,11 +962,13 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         <div
           ref={canvasRef}
           onPointerDown={handleCanvasPointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
+          onDragOver={handleCanvasDragOver}
+          onDragLeave={handleCanvasDragLeave}
+          onDrop={handleCanvasDrop}
           onWheel={handleWheel}
-          className="w-full h-full board-canvas-bg touch-none cursor-grab active:cursor-grabbing relative"
+          className={`w-full h-full board-canvas-bg touch-none cursor-grab active:cursor-grabbing relative transition-shadow ${
+            isDropHover ? 'ring-2 ring-inset ring-amber-400/70' : ''
+          }`}
           style={
             board.showGrid
               ? {
