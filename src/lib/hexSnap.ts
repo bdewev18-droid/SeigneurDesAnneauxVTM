@@ -2,7 +2,7 @@ import { PlacedTile } from '../types/game';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
 
 export const CELL_SIZE = 156;
-export const WORLD_TILE_SCALE = 0.72;
+export const WORLD_TILE_SCALE = 0.62;
 const NORMALS_DEG = [90, 150, 210, 270, 330, 30];
 const SNAP_RADIUS_WORLD = 38;
 
