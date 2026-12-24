@@ -1,6 +1,27 @@
 import { HeroTemplate } from '../types/game';
+import { OFFICIAL_CHARACTERS } from './lexiconData';
 
-export const HERO_CATALOG: HeroTemplate[] = [
+const LEXICON_NAME_BY_ID: Record<string, { lexiconName: string; nameFr: string; nameEn: string }> = {
+  aragorn: { lexiconName: 'Aragorn', nameFr: 'Aragorn', nameEn: 'Aragorn' },
+  arwen: { lexiconName: 'Arwen', nameFr: 'Arwen', nameEn: 'Arwen' },
+  balin: { lexiconName: 'Balin', nameFr: 'Balin', nameEn: 'Balin' },
+  beorn: { lexiconName: 'Beorn', nameFr: 'Beorn', nameEn: 'Beorn' },
+  beravor: { lexiconName: 'Beravor', nameFr: 'Beravor', nameEn: 'Beravor' },
+  bilbo: { lexiconName: 'Bilbo', nameFr: 'Bilbon', nameEn: 'Bilbo' },
+  boromir: { lexiconName: 'Boromir', nameFr: 'Boromir', nameEn: 'Boromir' },
+  calaminth: { lexiconName: 'Calaminth', nameFr: 'Calamente Touque', nameEn: 'Calaminth Took' },
+  dis: { lexiconName: 'Dis', nameFr: 'Dís', nameEn: 'Dís' },
+  dwalin: { lexiconName: 'Dwalin', nameFr: 'Dwalin', nameEn: 'Dwalin' },
+  eleanor: { lexiconName: 'Eleanor', nameFr: 'Éléanor', nameEn: 'Eleanor' },
+  elena: { lexiconName: 'Elena', nameFr: 'Éléna', nameEn: 'Elena' },
+  freahild: { lexiconName: 'Freahild', nameFr: 'Fréahild', nameEn: 'Fréahild' },
+  gandalf: { lexiconName: 'Gandalf', nameFr: 'Gandalf', nameEn: 'Gandalf' },
+  gimli: { lexiconName: 'Gimli', nameFr: 'Gimli', nameEn: 'Gimli' },
+  legolas: { lexiconName: 'Legolas', nameFr: 'Legolas', nameEn: 'Legolas' },
+  renerien: { lexiconName: 'Renerien', nameFr: 'Rénërien', nameEn: 'Rénërien' },
+};
+
+const RAW_HERO_CATALOG: HeroTemplate[] = [
   // === BOÎTE DE BASE (6 héros) ===
   {
     id: 'aragorn',
@@ -381,6 +402,34 @@ export const HERO_CATALOG: HeroTemplate[] = [
     ],
   },
 ];
+
+export const HERO_CATALOG: HeroTemplate[] = RAW_HERO_CATALOG.map((h) => {
+  const map = LEXICON_NAME_BY_ID[h.id];
+  const official = map
+    ? OFFICIAL_CHARACTERS.find((c) => c.name.toLowerCase() === map.lexiconName.toLowerCase())
+    : undefined;
+  return {
+    ...h,
+    name: map?.nameFr || h.name,
+    nameEn: map?.nameEn || h.name,
+    lexiconName: map?.lexiconName || h.name,
+    portrait: `/assets/heroes/${h.id}.webp`,
+    stats: official
+      ? {
+          might: official.might,
+          agility: official.agility,
+          wisdom: official.wisdom,
+          spirit: official.spirit,
+          wit: official.wit,
+        }
+      : h.stats,
+    maxDamage: official?.maxDamage ?? h.maxDamage,
+    maxFear: official?.maxFear ?? h.maxFear,
+    maxInspiration: official?.maxInspiration ?? 4,
+    abilityText: official?.abilityFr || h.abilityText,
+    abilityTextEn: official?.abilityEn || h.abilityText,
+  };
+});
 
 export function getHeroTemplate(id: string): HeroTemplate | undefined {
   return HERO_CATALOG.find((h) => h.id === id);

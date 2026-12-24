@@ -33,6 +33,7 @@ import {
 } from '../types/game';
 import { BIOME_STYLES, getRotatedCells, getTileTemplate, TILE_CATALOG } from '../data/tiles';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
+import { getHeroTemplate } from '../data/heroes';
 import { ENEMY_CATALOG, INTERACTION_TOKENS, TERRAIN_TOKENS } from '../data/tokens';
 import { EXPANSIONS } from '../data/expansions';
 import { uid } from '../lib/gameFactory';
@@ -1139,6 +1140,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
               const linkedHero = token.heroUid ? party.find((h) => h.uid === token.heroUid) : null;
 
               if (token.category === 'hero') {
+                const heroTpl = getHeroTemplate(token.templateId);
                 return (
                   <div
                     key={token.uid}
@@ -1150,13 +1152,22 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                   >
                     <div
                       style={{ backgroundColor: token.color }}
-                      className={`w-12 h-12 rounded-full border-2 flex items-center justify-center font-display font-bold text-sm text-white shadow-xl ${
+                      className={`w-13 h-13 rounded-full border-2 overflow-hidden flex items-center justify-center font-display font-bold text-sm text-white shadow-xl ${
                         isSelected
                           ? 'border-amber-300 ring-4 ring-amber-400/40'
-                          : 'border-amber-200/80'
+                          : 'border-amber-300/80'
                       }`}
                     >
-                      {token.label.slice(0, 2).toUpperCase()}
+                      {heroTpl?.portrait ? (
+                        <img
+                          src={heroTpl.portrait}
+                          alt={token.label}
+                          draggable={false}
+                          className="w-full h-full object-cover object-top pointer-events-none"
+                        />
+                      ) : (
+                        token.label.slice(0, 2).toUpperCase()
+                      )}
                     </div>
                     <div className="mt-1 px-2 py-0.5 rounded-full bg-black/80 border border-amber-500/40 text-[10px] font-semibold text-amber-100 whitespace-nowrap shadow">
                       {token.label}

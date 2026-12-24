@@ -19,9 +19,11 @@ import { TopBar } from './components/TopBar';
 import { HomeScreen } from './components/HomeScreen';
 import { BoardSimulator } from './components/BoardSimulator';
 import { DeckSimulator } from './components/DeckSimulator';
+import { Language, loadLanguage, saveLanguage } from './lib/i18n';
 
 export function App() {
   const [mode, setMode] = useState<AppMode>('home');
+  const [lang, setLang] = useState<Language>(() => loadLanguage());
   const [sessions, setSessions] = useState<GameSession[]>(() => loadLocalSessions());
   const [activeSessionId, setActiveSessionId] = useState<string | null>(() => loadActiveSessionId());
   const [mobileSplitTab, setMobileSplitTab] = useState<'board' | 'deck'>('board');
@@ -43,6 +45,10 @@ export function App() {
   useEffect(() => {
     saveActiveSessionId(activeSessionId);
   }, [activeSessionId]);
+
+  useEffect(() => {
+    saveLanguage(lang);
+  }, [lang]);
 
   // Listen to Supabase Auth (Google OAuth)
   useEffect(() => {
@@ -180,6 +186,8 @@ export function App() {
         user={user}
         syncStatus={syncStatus}
         lastSyncResult={lastSyncResult}
+        lang={lang}
+        onChangeLang={setLang}
       />
 
       {mode === 'home' || !activeSession ? (
@@ -191,6 +199,8 @@ export function App() {
           onDeleteSession={handleDeleteSession}
           onImportSession={handleImportSession}
           onUpdateSessionById={handleUpdateSessionById}
+          lang={lang}
+          onChangeLang={setLang}
         />
       ) : mode === 'board' ? (
         <main className="flex-1 h-[calc(100vh-3.5rem)] overflow-hidden">
@@ -198,7 +208,7 @@ export function App() {
         </main>
       ) : mode === 'deck' ? (
         <main className="flex-1 h-[calc(100vh-3.5rem)] overflow-hidden max-w-5xl w-full mx-auto border-x border-amber-500/15">
-          <DeckSimulator session={activeSession} onUpdateSession={handleUpdateSession} />
+          <DeckSimulator session={activeSession} onUpdateSession={handleUpdateSession} lang={lang} />
         </main>
       ) : (
         /* BOTH: Deck + Plateau */
@@ -244,7 +254,7 @@ export function App() {
               mobileSplitTab === 'deck' ? 'block' : 'hidden lg:block'
             }`}
           >
-            <DeckSimulator session={activeSession} onUpdateSession={handleUpdateSession} compact />
+            <DeckSimulator session={activeSession} onUpdateSession={handleUpdateSession} compact lang={lang} />
           </div>
         </main>
       )}

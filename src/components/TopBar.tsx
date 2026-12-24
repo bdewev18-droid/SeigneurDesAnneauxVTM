@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { AppMode, GameSession, PlayMode, TurnPhase } from '../types/game';
 import { CloudSyncResult, isSupabaseConfigured, signInWithGoogle, signOutGoogle } from '../lib/supabase';
+import { Language } from '../lib/i18n';
 
 interface TopBarProps {
   mode: AppMode;
@@ -27,6 +28,8 @@ interface TopBarProps {
   user: User | null;
   syncStatus: 'local' | 'syncing' | 'synced' | 'error';
   lastSyncResult: CloudSyncResult | null;
+  lang: Language;
+  onChangeLang: (lang: Language) => void;
 }
 
 const PHASE_LABELS: Record<TurnPhase, { label: string; next: TurnPhase; color: string }> = {
@@ -57,6 +60,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   user,
   syncStatus,
   lastSyncResult,
+  lang,
+  onChangeLang,
 }) => {
   const [authLoading, setAuthLoading] = useState(false);
   const [showSqlModal, setShowSqlModal] = useState(false);
@@ -230,6 +235,26 @@ export const TopBar: React.FC<TopBarProps> = ({
               </button>
             </div>
           )}
+
+          {/* Language Toggle FR / EN */}
+          <div className="flex items-center bg-stone-900 border border-stone-700/80 rounded-lg p-0.5 text-[11px] font-bold">
+            <button
+              onClick={() => onChangeLang('fr')}
+              className={`px-1.5 py-0.5 rounded transition ${
+                lang === 'fr' ? 'bg-amber-600/35 text-amber-100' : 'text-stone-400 hover:text-stone-200'
+              }`}
+            >
+              FR
+            </button>
+            <button
+              onClick={() => onChangeLang('en')}
+              className={`px-1.5 py-0.5 rounded transition ${
+                lang === 'en' ? 'bg-amber-600/35 text-amber-100' : 'text-stone-400 hover:text-stone-200'
+              }`}
+            >
+              EN
+            </button>
+          </div>
 
           {/* Sync Status */}
           {user && (

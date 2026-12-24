@@ -19,11 +19,19 @@ export interface SkillCard {
   uid: string;
   templateId: string;
   name: string;
+  nameEn?: string;
+  nameFr?: string;
   category: SkillCardCategory;
   symbol: CardSymbol;
   xpCost: number;
+  cardNumber?: string;
+  ownerLabel?: string;
   trait?: string;
+  traitEn?: string;
+  traitFr?: string;
   effect: string;
+  effectEn?: string;
+  effectFr?: string;
   preparedText?: string;
   roleId?: string;
   heroId?: string;
@@ -32,10 +40,14 @@ export interface SkillCard {
 export interface EquipmentItem {
   uid: string;
   name: string;
+  nameEn?: string;
+  nameFr?: string;
   slot: 'weapon' | 'armor' | 'trinket' | 'mount';
   tier: number;
   traits?: string;
   effect: string;
+  effectEn?: string;
+  effectFr?: string;
   equipped: boolean;
 }
 
@@ -43,21 +55,30 @@ export interface AfflictionCard {
   uid: string;
   type: 'damage' | 'fear';
   name: string;
+  nameEn?: string;
+  nameFr?: string;
   faceUp: boolean;
   effect: string;
+  effectEn?: string;
+  effectFr?: string;
 }
 
 export interface HeroTemplate {
   id: string;
   name: string;
+  nameEn?: string;
+  lexiconName?: string;
+  portrait?: string;
   title: string;
   expansion: ExpansionId;
   color: string;
   stats: Record<StatKey, number>;
   maxDamage: number;
   maxFear: number;
+  maxInspiration?: number;
   abilityName: string;
   abilityText: string;
+  abilityTextEn?: string;
   defaultRoleId: string;
   startingWeapon: string;
   startingArmor: string;

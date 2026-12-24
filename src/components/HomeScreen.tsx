@@ -21,6 +21,7 @@ import { CampaignId, CampaignStatus, GameSession, PlayMode } from '../types/game
 import { CAMPAIGNS, EXPANSIONS, getCampaignByIdOrName } from '../data/expansions';
 import { HERO_CATALOG } from '../data/heroes';
 import { createNewSession } from '../lib/gameFactory';
+import { Language, UI_TEXT } from '../lib/i18n';
 
 interface HomeScreenProps {
   sessions: GameSession[];
@@ -30,6 +31,8 @@ interface HomeScreenProps {
   onDeleteSession: (id: string) => void;
   onImportSession: (session: GameSession) => void;
   onUpdateSessionById: (id: string, updater: (s: GameSession) => GameSession) => void;
+  lang: Language;
+  onChangeLang: (lang: Language) => void;
 }
 
 const STATUS_BADGE: Record<CampaignStatus, { label: string; cls: string }> = {
@@ -55,7 +58,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onDeleteSession,
   onImportSession,
   onUpdateSessionById,
+  lang,
+  onChangeLang,
 }) => {
+  const ui = UI_TEXT[lang];
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [pendingMode, setPendingMode] = useState<PlayMode>('both');
   const [newName, setNewName] = useState('Compagnie de l’Eriador');
@@ -159,17 +165,38 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   return (
     <div className="min-h-[calc(100vh-3.5rem)] bg-middle-earth px-4 py-8 sm:py-10">
       <div className="max-w-6xl mx-auto space-y-10">
-        {/* Hero Header */}
+        {/* Hero Header + Language Config on HP */}
         <div className="text-center space-y-3 max-w-3xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-amber-500/30 bg-amber-950/30 text-amber-300 text-xs font-medium tracking-wider uppercase">
-            <Sparkles className="w-3.5 h-3.5" />
-            Boîte de base + Toutes les extensions • 6 Campagnes
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-amber-500/30 bg-amber-950/30 text-amber-300 text-xs font-medium tracking-wider uppercase">
+              <Sparkles className="w-3.5 h-3.5" />
+              {ui.badgeAllExp}
+            </div>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-stone-700 bg-stone-900/80 text-xs">
+              <span className="text-stone-400 text-[11px]">{ui.langLabel} :</span>
+              <button
+                onClick={() => onChangeLang('fr')}
+                className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition ${
+                  lang === 'fr' ? 'bg-amber-600 text-stone-950' : 'text-stone-300 hover:text-white'
+                }`}
+              >
+                🇫🇷 Français
+              </button>
+              <button
+                onClick={() => onChangeLang('en')}
+                className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition ${
+                  lang === 'en' ? 'bg-amber-600 text-stone-950' : 'text-stone-300 hover:text-white'
+                }`}
+              >
+                🇬🇧 English
+              </button>
+            </div>
           </div>
           <h1 className="font-display text-3xl sm:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-200 to-amber-500 tracking-wide">
-            Voyages en Terre du Milieu
+            {ui.appTitle}
           </h1>
           <p className="font-lore text-lg sm:text-xl text-stone-300/90 leading-relaxed">
-            Simulez votre table de jeu sans encombrer le salon, en complément direct de l’application officielle.
+            {ui.appSubtitle}
           </p>
         </div>
 
@@ -703,15 +730,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           : 'bg-stone-900/70 border-stone-800 text-stone-300 hover:border-stone-600'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                      <div className="min-w-0 flex items-center gap-2">
+                        {hero.portrait ? (
+                          <img
+                            src={hero.portrait}
+                            alt={hero.name}
+                            className="w-8 h-8 rounded-full object-cover object-top border border-amber-400/50 shrink-0"
+                          />
+                        ) : (
                           <span
                             className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: hero.color }}
                           />
-                          {hero.name}
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">
+                            {lang === 'en' ? hero.nameEn || hero.name : hero.name}
+                          </div>
+                          <div className="text-[10px] text-stone-400 truncate">{exp.short}</div>
                         </div>
-                        <div className="text-[10px] text-stone-400 truncate">{exp.short}</div>
                       </div>
                       {active && <Check className="w-4 h-4 text-amber-300 shrink-0" />}
                     </button>

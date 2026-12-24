@@ -5,12 +5,9 @@ import {
   Eye,
   Heart,
   Brain,
-  Shield,
   Plus,
   Trash2,
-  Star,
   Leaf,
-  Circle,
   RotateCcw,
   Swords,
   BookOpen,
@@ -20,6 +17,7 @@ import {
   X,
   ArrowDownToLine,
   ArrowUpToLine,
+  Search,
 } from 'lucide-react';
 import {
   CardSymbol,
@@ -27,27 +25,28 @@ import {
   GameSession,
   HeroState,
   SkillCard,
+  SkillCardCategory,
   StatKey,
 } from '../types/game';
-import {
-  EXPANSIONS,
-  STAT_LABELS,
-  TITLE_CARDS,
-  WEAKNESS_CARDS,
-} from '../data/expansions';
+import { EXPANSIONS, STAT_LABELS } from '../data/expansions';
 import { getHeroTemplate, HERO_CATALOG } from '../data/heroes';
-import { getRoleTemplate, ROLE_CATALOG } from '../data/roles';
+import { ROLE_CATALOG } from '../data/roles';
+import { OFFICIAL_EQUIPMENT, OFFICIAL_SKILL_CARDS } from '../data/lexiconData';
 import {
   createHeroState,
   drawRandomAffliction,
+  lexiconToSkillCard,
   shuffle,
   uid,
 } from '../lib/gameFactory';
+import { Language, UI_TEXT } from '../lib/i18n';
+import { SkillCardView } from './SkillCardView';
 
 interface DeckSimulatorProps {
   session: GameSession;
   onUpdateSession: (updater: (s: GameSession) => GameSession) => void;
   compact?: boolean;
+  lang: Language;
 }
 
 type HeroSubTab = 'play' | 'afflictions' | 'equipment' | 'deckbuilder';
@@ -56,7 +55,9 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
   session,
   onUpdateSession,
   compact = false,
+  lang,
 }) => {
+  const ui = UI_TEXT[lang];
   const { party } = session;
   const [selectedHeroUid, setSelectedHeroUid] = useState<string>(party[0]?.uid || '');
   const [subTab, setSubTab] = useState<HeroSubTab>('play');
@@ -65,20 +66,22 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
   const [testStat, setTestStat] = useState<StatKey>('might');
   const [testModifier, setTestModifier] = useState<number>(0);
 
-  // Scout modal/panel
+  // Scout panel
   const [scoutCards, setScoutCards] = useState<SkillCard[] | null>(null);
 
   // Add Hero Modal
   const [showAddHeroModal, setShowAddHeroModal] = useState(false);
 
+  // Lexicon search states
+  const [lexiconQuery, setLexiconQuery] = useState('');
+  const [lexiconCategory, setLexiconCategory] = useState<SkillCardCategory | 'all'>('role');
+  const [equipQuery, setEquipQuery] = useState('');
+  const [equipSlotFilter, setEquipSlotFilter] = useState<EquipmentItem['slot'] | 'all'>('all');
+
   // Custom Card & Equipment forms
   const [customCardName, setCustomCardName] = useState('');
   const [customCardSymbol, setCustomCardSymbol] = useState<CardSymbol>('success');
   const [customCardEffect, setCustomCardEffect] = useState('');
-
-  const [newGearName, setNewGearName] = useState('');
-  const [newGearSlot, setNewGearSlot] = useState<EquipmentItem['slot']>('weapon');
-  const [newGearEffect, setNewGearEffect] = useState('');
 
   const hero = useMemo(
     () => party.find((h) => h.uid === selectedHeroUid) || party[0] || null,
@@ -86,7 +89,6 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
   );
 
   const heroTemplate = hero ? getHeroTemplate(hero.heroId) : undefined;
-  const roleTemplate = hero ? getRoleTemplate(hero.roleId) : undefined;
 
   const updateHero = (updater: (h: HeroState) => HeroState) => {
     if (!hero) return;
@@ -96,8 +98,10 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
     }));
   };
 
-  /** Helper: draw N cards from deck, reshuffling discard if needed */
-  const drawCardsFromHero = (h: HeroState, count: number): { drawn: SkillCard[]; deck: SkillCard[]; discard: SkillCard[] } => {
+  const drawCardsFromHero = (
+    h: HeroState,
+    count: number
+  ): { drawn: SkillCard[]; deck: SkillCard[]; discard: SkillCard[] } => {
     let deck = [...h.deck];
     let discard = [...h.discard];
     const drawn: SkillCard[] = [];
@@ -121,7 +125,6 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
     const drawCount = Math.max(1, hero.stats[stat] + testModifier);
 
     updateHero((h) => {
-      // If there's an unfinished test, flush its cards to discard first
       const flushedDiscard = h.activeTest ? [...h.discard, ...h.activeTest.revealedCards] : [...h.discard];
       const baseHero = { ...h, discard: flushedDiscard };
       const { drawn, deck, discard } = drawCardsFromHero(baseHero, drawCount);
@@ -310,7 +313,7 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
 
   const handleRemoveHero = (heroUid: string) => {
     if (party.length <= 1) return;
-    if (!confirm('Retirer ce héros de la troupe ?')) return;
+    if (!confirm(lang === 'en' ? 'Remove this hero from the party?' : 'Retirer ce héros de la troupe ?')) return;
     const remaining = party.filter((h) => h.uid !== heroUid);
     onUpdateSession((s) => ({
       ...s,
@@ -328,37 +331,37 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
     }
   };
 
-  const renderSymbolBadge = (symbol: CardSymbol) => {
-    if (symbol === 'success') {
+  const filteredLexiconSkills = useMemo(() => {
+    const q = lexiconQuery.trim().toLowerCase();
+    return OFFICIAL_SKILL_CARDS.filter((c) => {
+      if (lexiconCategory !== 'all' && c.category !== lexiconCategory) return false;
+      if (!q) return true;
       return (
-        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-bold">
-          <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
-          Succès
-        </span>
+        c.nameEn.toLowerCase().includes(q) ||
+        c.nameFr.toLowerCase().includes(q) ||
+        c.owner.toLowerCase().includes(q) ||
+        c.abilityEn.toLowerCase().includes(q) ||
+        c.abilityFr.toLowerCase().includes(q)
       );
-    }
-    if (symbol === 'fate') {
+    }).slice(0, 36);
+  }, [lexiconCategory, lexiconQuery]);
+
+  const filteredLexiconEquipment = useMemo(() => {
+    const q = equipQuery.trim().toLowerCase();
+    return OFFICIAL_EQUIPMENT.filter((eq) => {
+      if (equipSlotFilter !== 'all' && eq.slot !== equipSlotFilter) return false;
+      if (!q) return true;
       return (
-        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10px] font-bold">
-          <Leaf className="w-3 h-3 text-emerald-300" />
-          Destin
-        </span>
+        eq.nameEn.toLowerCase().includes(q) ||
+        eq.itemGroup.toLowerCase().includes(q) ||
+        eq.abilityEn.toLowerCase().includes(q) ||
+        eq.abilityFr.toLowerCase().includes(q)
       );
-    }
-    return (
-      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-800 border border-stone-700 text-stone-400 text-[10px]">
-        <Circle className="w-2.5 h-2.5" />
-        Vierge
-      </span>
-    );
-  };
+    }).slice(0, 36);
+  }, [equipQuery, equipSlotFilter]);
 
   if (!hero) {
-    return (
-      <div className="p-8 text-center text-stone-400">
-        Aucun héros dans la troupe.
-      </div>
-    );
+    return <div className="p-8 text-center text-stone-400">Aucun héros dans la troupe.</div>;
   }
 
   const testSuccesses = hero.activeTest
@@ -374,11 +377,19 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
   const isLastStandDamage = hero.damageCards.length >= hero.maxDamage;
   const isLastStandFear = hero.fearCards.length >= hero.maxFear;
 
+  const heroDisplayName =
+    lang === 'en' ? heroTemplate?.nameEn || hero.name : heroTemplate?.name || hero.name;
+  const heroAbilityText =
+    lang === 'en'
+      ? heroTemplate?.abilityTextEn || heroTemplate?.abilityText
+      : heroTemplate?.abilityText;
+
   return (
     <div className="h-full flex flex-col bg-[#101310] overflow-hidden">
-      {/* Party Strip */}
+      {/* Party Strip with Real Hero Portraits */}
       <div className="shrink-0 border-b border-amber-500/20 bg-stone-950/80 px-3 py-2 flex items-center gap-2 overflow-x-auto">
         {party.map((member) => {
+          const tpl = getHeroTemplate(member.heroId);
           const active = member.uid === hero.uid;
           const danger =
             member.damageCards.length >= member.maxDamage ||
@@ -390,21 +401,29 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                 setSelectedHeroUid(member.uid);
                 setScoutCards(null);
               }}
-              className={`shrink-0 px-3 py-1.5 rounded-xl border text-left transition flex items-center gap-2 ${
+              className={`shrink-0 px-2.5 py-1.5 rounded-xl border text-left transition flex items-center gap-2 ${
                 active
                   ? 'bg-amber-600/20 border-amber-400/60 text-amber-100 shadow-sm'
                   : 'bg-stone-900/70 border-stone-800 text-stone-300 hover:border-stone-600'
               }`}
             >
-              <span
-                className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-display font-bold text-white shrink-0 border border-white/25"
-                style={{ backgroundColor: member.color }}
-              >
-                {member.name.slice(0, 2).toUpperCase()}
-              </span>
+              {tpl?.portrait ? (
+                <img
+                  src={tpl.portrait}
+                  alt={member.name}
+                  className="w-8 h-8 rounded-full object-cover object-top border border-amber-400/60 shrink-0"
+                />
+              ) : (
+                <span
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-display font-bold text-white shrink-0 border border-white/25"
+                  style={{ backgroundColor: member.color }}
+                >
+                  {member.name.slice(0, 2).toUpperCase()}
+                </span>
+              )}
               <div className="leading-tight">
                 <div className="text-xs font-bold flex items-center gap-1">
-                  {member.name}
+                  {lang === 'en' ? tpl?.nameEn || member.name : tpl?.name || member.name}
                   {danger && <AlertTriangle className="w-3 h-3 text-red-400" />}
                 </div>
                 <div className="text-[10px] text-stone-400 flex items-center gap-1.5">
@@ -424,29 +443,36 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
             title="Ajouter un héros (max 5)"
           >
             <UserPlus className="w-3.5 h-3.5" />
-            {!compact && <span>Héros</span>}
+            {!compact && <span>{lang === 'en' ? 'Hero' : 'Héros'}</span>}
           </button>
         )}
       </div>
 
       {/* Main Scrollable Hero Area */}
       <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4">
-        {/* Hero Header Card */}
+        {/* Hero Card Header (Authentic Hero Sheet with Portrait) */}
         <div className="parchment-panel rounded-2xl p-4 space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div
-                style={{ backgroundColor: hero.color }}
-                className="w-12 h-12 rounded-2xl border-2 border-amber-300/60 flex items-center justify-center font-display text-lg font-bold text-white shadow-lg"
-              >
-                {hero.name.slice(0, 2).toUpperCase()}
-              </div>
+              {heroTemplate?.portrait ? (
+                <div className="w-16 h-20 rounded-xl overflow-hidden border-2 border-amber-400/65 shadow-lg shrink-0 bg-stone-950">
+                  <img
+                    src={heroTemplate.portrait}
+                    alt={heroDisplayName}
+                    className="w-full h-full object-cover object-top"
+                  />
+                </div>
+              ) : (
+                <div
+                  style={{ backgroundColor: hero.color }}
+                  className="w-14 h-16 rounded-xl border-2 border-amber-300/60 flex items-center justify-center font-display text-lg font-bold text-white shadow-lg"
+                >
+                  {hero.name.slice(0, 2).toUpperCase()}
+                </div>
+              )}
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="font-display text-xl font-bold text-amber-100">{hero.name}</h2>
-                  {heroTemplate && (
-                    <span className="text-xs text-stone-400 hidden sm:inline">• {heroTemplate.title}</span>
-                  )}
+                  <h2 className="font-display text-xl font-bold text-amber-100">{heroDisplayName}</h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   <select
@@ -456,13 +482,13 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                   >
                     {ROLE_CATALOG.map((r) => (
                       <option key={r.id} value={r.id}>
-                        Rôle : {r.name}
+                        {lang === 'en' ? `Role: ${r.name}` : `Rôle : ${r.name}`}
                       </option>
                     ))}
                   </select>
                   <span className="text-[11px] text-stone-400">
-                    Pioche: <strong className="text-amber-200">{hero.deck.length}</strong> • Défausse:{' '}
-                    <strong className="text-stone-200">{hero.discard.length}</strong>
+                    {lang === 'en' ? 'Deck' : 'Pioche'}: <strong className="text-amber-200">{hero.deck.length}</strong> •{' '}
+                    {lang === 'en' ? 'Discard' : 'Défausse'}: <strong className="text-stone-200">{hero.discard.length}</strong>
                   </span>
                 </div>
               </div>
@@ -470,10 +496,8 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
 
             {/* Inspiration, Actions, XP */}
             <div className="flex flex-wrap items-center gap-2">
-              {/* Inspiration */}
               <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-950/40 border border-amber-500/35 text-xs">
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span className="text-amber-200/80 hidden sm:inline">Insp.</span>
                 <button
                   onClick={() => updateHero((h) => ({ ...h, inspiration: Math.max(0, h.inspiration - 1) }))}
                   className="px-1.5 text-stone-300 hover:text-white font-bold"
@@ -493,7 +517,6 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                 </button>
               </div>
 
-              {/* Actions */}
               <button
                 onClick={() =>
                   updateHero((h) => ({
@@ -502,12 +525,10 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                   }))
                 }
                 className="px-2.5 py-1.5 rounded-xl bg-emerald-950/40 border border-emerald-500/35 text-xs text-emerald-200 hover:bg-emerald-900/40 transition"
-                title="Cliquer pour dépenser / réinitialiser les 2 actions du tour"
               >
                 Actions: <strong>{hero.actionsRemaining}/2</strong>
               </button>
 
-              {/* XP */}
               <div className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-stone-900 border border-stone-700 text-xs">
                 <Award className="w-3.5 h-3.5 text-sky-400" />
                 <button
@@ -529,7 +550,6 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                 <button
                   onClick={() => handleRemoveHero(hero.uid)}
                   className="p-1.5 rounded-lg text-stone-500 hover:text-red-400 hover:bg-red-950/30 transition"
-                  title="Retirer ce héros de la troupe"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -537,19 +557,21 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
             </div>
           </div>
 
-          {/* Hero Special Ability */}
-          {heroTemplate && (
-            <div className="text-xs text-stone-300/90 bg-stone-950/50 border border-stone-800/80 rounded-xl px-3 py-2 font-lore">
-              <strong className="text-amber-300 font-sans">{heroTemplate.abilityName} :</strong>{' '}
-              {heroTemplate.abilityText}
+          {heroAbilityText && (
+            <div className="text-xs text-stone-200/95 bg-stone-950/60 border border-amber-500/20 rounded-xl px-3 py-2 font-lore leading-snug">
+              <strong className="text-amber-300 font-sans">
+                {lang === 'en' ? 'Hero Ability:' : 'Capacité :'}
+              </strong>{' '}
+              {heroAbilityText}
             </div>
           )}
 
-          {/* 5 Stats Quick-Test Buttons */}
+          {/* 5 Stats */}
           <div className="grid grid-cols-5 gap-1.5">
             {(Object.keys(STAT_LABELS) as StatKey[]).map((key) => {
               const info = STAT_LABELS[key];
               const isSelected = testStat === key;
+              const enShort = key.slice(0, 3).toUpperCase();
               return (
                 <button
                   key={key}
@@ -564,7 +586,7 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                   }`}
                 >
                   <div className="text-[10px] font-bold tracking-wider uppercase" style={{ color: info.color }}>
-                    {info.short}
+                    {lang === 'en' ? enShort : info.short}
                   </div>
                   <div className="font-display text-lg font-bold text-stone-100 leading-tight">
                     {hero.stats[key]}
@@ -574,15 +596,10 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
             })}
           </div>
 
-          {/* Last Stand Warning */}
           {(isLastStandDamage || isLastStandFear) && (
             <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-red-950/60 border border-red-500/50 text-xs text-red-200 font-semibold">
               <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-              <span>
-                DERNIER COMBAT ! ({isLastStandDamage ? 'Limite de Dégâts atteinte' : ''}
-                {isLastStandDamage && isLastStandFear ? ' & ' : ''}
-                {isLastStandFear ? 'Limite de Peurs atteinte' : ''})
-              </span>
+              <span>{ui.lastStand}</span>
             </div>
           )}
         </div>
@@ -590,10 +607,10 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
         {/* Sub-Navigation Tabs */}
         <div className="grid grid-cols-4 gap-1 bg-stone-950/80 border border-stone-800 rounded-xl p-1">
           {[
-            { id: 'play', label: 'Tests & Deck', icon: Sparkles },
-            { id: 'afflictions', label: `Dégâts/Peurs (${hero.damageCards.length}/${hero.fearCards.length})`, icon: Heart },
-            { id: 'equipment', label: `Équip. (${hero.equipment.length})`, icon: Swords },
-            { id: 'deckbuilder', label: `Cartes (${hero.deck.length + hero.discard.length + hero.prepared.length})`, icon: BookOpen },
+            { id: 'play', label: ui.testsAndDeck, icon: Sparkles },
+            { id: 'afflictions', label: `${ui.damage}/${ui.fear} (${hero.damageCards.length}/${hero.fearCards.length})`, icon: Heart },
+            { id: 'equipment', label: `${ui.equipment} (${hero.equipment.length})`, icon: Swords },
+            { id: 'deckbuilder', label: `${ui.deckAndLexicon} (${hero.deck.length + hero.discard.length + hero.prepared.length})`, icon: BookOpen },
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -613,18 +630,16 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
           })}
         </div>
 
-        {/* SUB-TAB 1: PLAY (SKILL TEST + RALLY + PREPARED + SCOUT) */}
+        {/* SUB-TAB 1: PLAY */}
         {subTab === 'play' && (
           <div className="space-y-4">
-            {/* Skill Test Launcher & Active Result */}
             <div className="parchment-panel rounded-2xl p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="font-display text-sm font-bold text-amber-200">
-                  Test de {STAT_LABELS[testStat].name} ({Math.max(1, hero.stats[testStat] + testModifier)} carte
-                  {Math.max(1, hero.stats[testStat] + testModifier) > 1 ? 's' : ''})
+                  {ui.skillTest} {lang === 'en' ? testStat.toUpperCase() : STAT_LABELS[testStat].name} (
+                  {Math.max(1, hero.stats[testStat] + testModifier)})
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] text-stone-400">Bonus :</span>
                   <button
                     onClick={() => setTestModifier((m) => Math.max(-3, m - 1))}
                     className="w-6 h-6 rounded bg-stone-800 hover:bg-stone-700 text-xs font-bold"
@@ -644,18 +659,18 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                     onClick={() => handleRunSkillTest()}
                     className="ml-2 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold text-xs transition"
                   >
-                    Piocher le test
+                    {ui.drawTest}
                   </button>
                 </div>
               </div>
 
-              {/* Active Test Results */}
+              {/* Active Test Revealed Cards (Authentic Card Format) */}
               {hero.activeTest && (
                 <div className="rounded-xl bg-stone-950/75 border border-amber-500/35 p-3 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5">
                       <div className="px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 font-display font-bold text-base">
-                        ★ {testSuccesses} Succès
+                        ★ {testSuccesses} {ui.success}
                       </div>
                       {testFatesAvailable > 0 && (
                         <button
@@ -664,7 +679,7 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                           className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 disabled:opacity-40 border border-emerald-400/50 text-emerald-200 text-xs font-semibold transition"
                         >
                           <Leaf className="w-3.5 h-3.5" />
-                          Convertir 1 Destin (-1 Insp.)
+                          {ui.convertFate}
                         </button>
                       )}
                     </div>
@@ -673,56 +688,47 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                         onClick={handleDrawExtraTestCard}
                         className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs text-stone-200"
                       >
-                        +1 carte
+                        +1
                       </button>
                       <button
                         onClick={handleFinishTest}
                         className="px-3 py-1 rounded-lg bg-amber-600/30 hover:bg-amber-600/45 border border-amber-500/50 text-amber-100 text-xs font-semibold"
                       >
-                        Terminer (→ Défausse)
+                        {ui.finishTest}
                       </button>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {hero.activeTest.revealedCards.map((card) => (
-                      <div
-                        key={card.uid}
-                        className="p-2.5 rounded-xl bg-stone-900/90 border border-stone-700/80 flex items-start justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-stone-100 truncate">{card.name}</div>
-                          <div className="text-[11px] text-stone-400 mt-0.5 leading-snug">{card.effect}</div>
-                        </div>
-                        <div className="shrink-0">{renderSymbolBadge(card.symbol)}</div>
-                      </div>
+                      <SkillCardView key={card.uid} card={card} lang={lang} heroColor={hero.color} compact />
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* Quick Deck Controls: Rally, Scout, Shuffle */}
+              {/* Quick Deck Controls */}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   onClick={handleStartRally}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/60 border border-amber-500/40 text-amber-200 text-xs font-semibold transition"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Phase de Ralliement (Mélanger + Préparer)
+                  {ui.rallyBtn}
                 </button>
                 <button
                   onClick={() => handleScout(1)}
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs text-stone-200"
                 >
                   <Eye className="w-3.5 h-3.5 text-sky-400" />
-                  Éclairer 1
+                  {ui.scout} 1
                 </button>
                 <button
                   onClick={() => handleScout(2)}
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs text-stone-200"
                 >
                   <Eye className="w-3.5 h-3.5 text-sky-400" />
-                  Éclairer 2
+                  {ui.scout} 2
                 </button>
                 <button
                   onClick={() =>
@@ -731,7 +737,7 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs text-stone-300"
                 >
                   <Shuffle className="w-3.5 h-3.5" />
-                  Mélanger Défausse
+                  {ui.shuffleDiscard}
                 </button>
               </div>
             </div>
@@ -740,13 +746,8 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
             {hero.rallyState && (
               <div className="parchment-panel gold-border-glow rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <div>
-                    <div className="font-display text-sm font-bold text-amber-200">
-                      Phase de Ralliement — Choisissez une carte à Préparer
-                    </div>
-                    <div className="text-[11px] text-stone-400">
-                      Préparez jusqu’à 1 carte (max 4 préparées), puis replacez le reste dessus ou dessous la pioche.
-                    </div>
+                  <div className="font-display text-sm font-bold text-amber-200">
+                    {ui.phaseRally}
                   </div>
                   <button
                     onClick={() =>
@@ -758,42 +759,43 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                     }
                     className="text-xs text-stone-400 hover:text-white"
                   >
-                    Tout remettre dessus
+                    {lang === 'en' ? 'Put all on top' : 'Tout remettre dessus'}
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {hero.rallyState.drawnCards.map((card) => (
-                    <div key={card.uid} className="p-3 rounded-xl bg-stone-900 border border-amber-500/35 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-amber-100">{card.name}</span>
-                        {renderSymbolBadge(card.symbol)}
-                      </div>
-                      <p className="text-[11px] text-stone-300 leading-snug">{card.effect}</p>
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {card.category !== 'weakness' && hero.prepared.length < 4 && (
+                    <SkillCardView
+                      key={card.uid}
+                      card={card}
+                      lang={lang}
+                      heroColor={hero.color}
+                      actions={
+                        <>
+                          {card.category !== 'weakness' && hero.prepared.length < 4 && (
+                            <button
+                              onClick={() => handleRallyPrepare(card.uid)}
+                              className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold text-[11px]"
+                            >
+                              {ui.prepare}
+                            </button>
+                          )}
                           <button
-                            onClick={() => handleRallyPrepare(card.uid)}
-                            className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold text-[11px]"
+                            onClick={() => handleRallyReturnCard(card.uid, 'top')}
+                            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-[11px] text-stone-200"
                           >
-                            Préparer
+                            <ArrowUpToLine className="w-3 h-3" />
+                            {ui.topDeck}
                           </button>
-                        )}
-                        <button
-                          onClick={() => handleRallyReturnCard(card.uid, 'top')}
-                          className="flex items-center gap-1 px-2 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-[11px] text-stone-200"
-                        >
-                          <ArrowUpToLine className="w-3 h-3" />
-                          Dessus
-                        </button>
-                        <button
-                          onClick={() => handleRallyReturnCard(card.uid, 'bottom')}
-                          className="flex items-center gap-1 px-2 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-[11px] text-stone-200"
-                        >
-                          <ArrowDownToLine className="w-3 h-3" />
-                          Dessous
-                        </button>
-                      </div>
-                    </div>
+                          <button
+                            onClick={() => handleRallyReturnCard(card.uid, 'bottom')}
+                            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-[11px] text-stone-200"
+                          >
+                            <ArrowDownToLine className="w-3 h-3" />
+                            {ui.bottomDeck}
+                          </button>
+                        </>
+                      }
+                    />
                   ))}
                 </div>
               </div>
@@ -802,85 +804,81 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
             {/* Active Scout Panel */}
             {scoutCards && (
               <div className="parchment-panel rounded-2xl p-4 border-sky-500/40 space-y-3">
-                <div className="font-display text-sm font-bold text-sky-200">
-                  Éclairer — Cartes du dessus du deck
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="font-display text-sm font-bold text-sky-200">{ui.scout}</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {scoutCards.map((card) => (
-                    <div key={card.uid} className="p-3 rounded-xl bg-stone-900 border border-sky-500/30 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-stone-100">{card.name}</span>
-                        {renderSymbolBadge(card.symbol)}
-                      </div>
-                      <p className="text-[11px] text-stone-400">{card.effect}</p>
-                      <div className="flex flex-wrap gap-1">
-                        {card.category !== 'weakness' && hero.prepared.length < 4 && (
+                    <SkillCardView
+                      key={card.uid}
+                      card={card}
+                      lang={lang}
+                      heroColor={hero.color}
+                      actions={
+                        <>
+                          {card.category !== 'weakness' && hero.prepared.length < 4 && (
+                            <button
+                              onClick={() => handleScoutResolve(card.uid, 'prepare')}
+                              className="px-2 py-1 rounded bg-amber-600/30 hover:bg-amber-600/50 text-amber-200 text-[11px] font-semibold"
+                            >
+                              {ui.prepare}
+                            </button>
+                          )}
                           <button
-                            onClick={() => handleScoutResolve(card.uid, 'prepare')}
-                            className="px-2 py-1 rounded bg-amber-600/30 hover:bg-amber-600/50 text-amber-200 text-[11px] font-semibold"
+                            onClick={() => handleScoutResolve(card.uid, 'top')}
+                            className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 text-[11px] text-stone-200"
                           >
-                            Préparer
+                            {ui.topDeck}
                           </button>
-                        )}
-                        <button
-                          onClick={() => handleScoutResolve(card.uid, 'top')}
-                          className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 text-[11px] text-stone-200"
-                        >
-                          Dessus
-                        </button>
-                        <button
-                          onClick={() => handleScoutResolve(card.uid, 'bottom')}
-                          className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 text-[11px] text-stone-200"
-                        >
-                          Dessous
-                        </button>
-                        <button
-                          onClick={() => handleScoutResolve(card.uid, 'discard')}
-                          className="px-2 py-1 rounded bg-red-950/60 hover:bg-red-900/60 text-[11px] text-red-200"
-                        >
-                          Défausser
-                        </button>
-                      </div>
-                    </div>
+                          <button
+                            onClick={() => handleScoutResolve(card.uid, 'bottom')}
+                            className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 text-[11px] text-stone-200"
+                          >
+                            {ui.bottomDeck}
+                          </button>
+                          <button
+                            onClick={() => handleScoutResolve(card.uid, 'discard')}
+                            className="px-2 py-1 rounded bg-red-950/60 hover:bg-red-900/60 text-[11px] text-red-200"
+                          >
+                            {lang === 'en' ? 'Discard' : 'Défausser'}
+                          </button>
+                        </>
+                      }
+                    />
                   ))}
                 </div>
               </div>
             )}
 
-            {/* Prepared Cards (max 4) */}
+            {/* Prepared Cards (Authentic Card Format) */}
             <div className="parchment-panel rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-sm font-bold text-amber-200">
-                  Cartes Préparées ({hero.prepared.length}/4)
+                  {ui.preparedCards} ({hero.prepared.length}/4)
                 </h3>
-                <span className="text-[11px] text-stone-400">Effets actifs ou déclenchables</span>
               </div>
 
               {hero.prepared.length === 0 ? (
                 <div className="text-xs text-stone-500 text-center py-5 border border-dashed border-stone-800 rounded-xl">
-                  Aucune carte préparée. Utilisez la <strong>Phase de Ralliement</strong> ou <strong>Éclairer</strong> pour préparer des compétences.
+                  {lang === 'en'
+                    ? 'No prepared cards yet. Use Rally Phase or Scout to prepare skills.'
+                    : 'Aucune carte préparée. Utilisez la Phase de Ralliement ou Éclairer pour préparer des compétences.'}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {hero.prepared.map((card) => (
-                    <div
+                    <SkillCardView
                       key={card.uid}
-                      className="p-3 rounded-xl bg-stone-900/90 border border-amber-500/35 flex flex-col justify-between gap-2"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-amber-100">{card.name}</span>
-                          {renderSymbolBadge(card.symbol)}
-                        </div>
-                        <p className="text-[11px] text-stone-300 mt-1 leading-snug">{card.effect}</p>
-                      </div>
-                      <button
-                        onClick={() => handleDiscardPrepared(card.uid)}
-                        className="w-full py-1 rounded-lg bg-stone-800 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/40 text-[11px] font-medium text-stone-200 transition"
-                      >
-                        Utiliser / Défausser
-                      </button>
-                    </div>
+                      card={card}
+                      lang={lang}
+                      heroColor={hero.color}
+                      actions={
+                        <button
+                          onClick={() => handleDiscardPrepared(card.uid)}
+                          className="w-full py-1 rounded-lg bg-stone-800 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/40 text-[11px] font-medium text-stone-200 transition"
+                        >
+                          {ui.useDiscard}
+                        </button>
+                      }
+                    />
                   ))}
                 </div>
               )}
@@ -891,13 +889,12 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
         {/* SUB-TAB 2: DAMAGE & FEAR */}
         {subTab === 'afflictions' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Damage */}
             <div className="parchment-panel rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Heart className="w-4 h-4 text-red-400" />
                   <h3 className="font-display text-sm font-bold text-red-200">
-                    Dégâts ({hero.damageCards.length}/{hero.maxDamage})
+                    {ui.damage} ({hero.damageCards.length}/{hero.maxDamage})
                   </h3>
                 </div>
                 <div className="flex gap-1">
@@ -910,7 +907,7 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                     }
                     className="px-2 py-1 rounded-lg bg-red-950/60 hover:bg-red-900/70 border border-red-500/40 text-[11px] text-red-200"
                   >
-                    + Caché
+                    + {lang === 'en' ? 'Facedown' : 'Caché'}
                   </button>
                   <button
                     onClick={() =>
@@ -921,14 +918,14 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                     }
                     className="px-2 py-1 rounded-lg bg-red-700/40 hover:bg-red-700/60 border border-red-400/50 text-[11px] text-red-100 font-semibold"
                   >
-                    + Visible
+                    + {lang === 'en' ? 'Faceup' : 'Visible'}
                   </button>
                 </div>
               </div>
 
               {hero.damageCards.length === 0 ? (
                 <div className="text-xs text-stone-500 text-center py-6 border border-dashed border-stone-800 rounded-xl">
-                  Aucun dégât subi.
+                  {lang === 'en' ? 'No damage.' : 'Aucun dégât subi.'}
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -936,16 +933,24 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                     <div
                       key={d.uid}
                       className={`p-2.5 rounded-xl border flex items-start justify-between gap-2 ${
-                        d.faceUp
-                          ? 'bg-red-950/40 border-red-500/50'
-                          : 'bg-stone-900/80 border-stone-800'
+                        d.faceUp ? 'bg-red-950/40 border-red-500/50' : 'bg-stone-900/80 border-stone-800'
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-red-200">
-                          {d.faceUp ? d.name : 'Dégât (Face cachée)'}
+                          {d.faceUp
+                            ? lang === 'en'
+                              ? d.nameEn || d.name
+                              : d.nameFr || d.name
+                            : lang === 'en'
+                            ? 'Damage (Facedown)'
+                            : 'Dégât (Face cachée)'}
                         </div>
-                        {d.faceUp && <div className="text-[11px] text-stone-300 mt-0.5">{d.effect}</div>}
+                        {d.faceUp && (
+                          <div className="text-[11px] text-stone-300 mt-0.5 font-lore whitespace-pre-line">
+                            {lang === 'en' ? d.effectEn || d.effect : d.effectFr || d.effect}
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
@@ -959,7 +964,7 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                           }
                           className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 text-[10px] text-stone-300"
                         >
-                          {d.faceUp ? 'Cacher' : 'Révéler'}
+                          {d.faceUp ? (lang === 'en' ? 'Flip' : 'Cacher') : lang === 'en' ? 'Reveal' : 'Révéler'}
                         </button>
                         <button
                           onClick={() =>
@@ -969,7 +974,6 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                             }))
                           }
                           className="p-1 rounded bg-emerald-950/50 hover:bg-emerald-900/60 text-emerald-300"
-                          title="Soigner / Défausser"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -980,13 +984,12 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
               )}
             </div>
 
-            {/* Fear */}
             <div className="parchment-panel rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Brain className="w-4 h-4 text-purple-400" />
                   <h3 className="font-display text-sm font-bold text-purple-200">
-                    Peurs ({hero.fearCards.length}/{hero.maxFear})
+                    {ui.fear} ({hero.fearCards.length}/{hero.maxFear})
                   </h3>
                 </div>
                 <div className="flex gap-1">
@@ -999,7 +1002,7 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                     }
                     className="px-2 py-1 rounded-lg bg-purple-950/60 hover:bg-purple-900/70 border border-purple-500/40 text-[11px] text-purple-200"
                   >
-                    + Cachée
+                    + {lang === 'en' ? 'Facedown' : 'Cachée'}
                   </button>
                   <button
                     onClick={() =>
@@ -1010,14 +1013,14 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                     }
                     className="px-2 py-1 rounded-lg bg-purple-700/40 hover:bg-purple-700/60 border border-purple-400/50 text-[11px] text-purple-100 font-semibold"
                   >
-                    + Visible
+                    + {lang === 'en' ? 'Faceup' : 'Visible'}
                   </button>
                 </div>
               </div>
 
               {hero.fearCards.length === 0 ? (
                 <div className="text-xs text-stone-500 text-center py-6 border border-dashed border-stone-800 rounded-xl">
-                  Aucune peur subie.
+                  {lang === 'en' ? 'No fear.' : 'Aucune peur subie.'}
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -1025,16 +1028,24 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                     <div
                       key={f.uid}
                       className={`p-2.5 rounded-xl border flex items-start justify-between gap-2 ${
-                        f.faceUp
-                          ? 'bg-purple-950/40 border-purple-500/50'
-                          : 'bg-stone-900/80 border-stone-800'
+                        f.faceUp ? 'bg-purple-950/40 border-purple-500/50' : 'bg-stone-900/80 border-stone-800'
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-purple-200">
-                          {f.faceUp ? f.name : 'Peur (Face cachée)'}
+                          {f.faceUp
+                            ? lang === 'en'
+                              ? f.nameEn || f.name
+                              : f.nameFr || f.name
+                            : lang === 'en'
+                            ? 'Fear (Facedown)'
+                            : 'Peur (Face cachée)'}
                         </div>
-                        {f.faceUp && <div className="text-[11px] text-stone-300 mt-0.5">{f.effect}</div>}
+                        {f.faceUp && (
+                          <div className="text-[11px] text-stone-300 mt-0.5 font-lore whitespace-pre-line">
+                            {lang === 'en' ? f.effectEn || f.effect : f.effectFr || f.effect}
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
@@ -1048,7 +1059,7 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                           }
                           className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 text-[10px] text-stone-300"
                         >
-                          {f.faceUp ? 'Cacher' : 'Révéler'}
+                          {f.faceUp ? (lang === 'en' ? 'Flip' : 'Cacher') : lang === 'en' ? 'Reveal' : 'Révéler'}
                         </button>
                         <button
                           onClick={() =>
@@ -1058,7 +1069,6 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                             }))
                           }
                           className="p-1 rounded bg-emerald-950/50 hover:bg-emerald-900/60 text-emerald-300"
-                          title="Apaiser / Défausser"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -1071,39 +1081,32 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
           </div>
         )}
 
-        {/* SUB-TAB 3: EQUIPMENT */}
+        {/* SUB-TAB 3: EQUIPMENT + OFFICIAL 208-ITEM LEXICON */}
         {subTab === 'equipment' && (
-          <div className="parchment-panel rounded-2xl p-4 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {hero.equipment.map((item) => (
-                <div
-                  key={item.uid}
-                  className="p-3 rounded-xl bg-stone-900/85 border border-stone-800 flex items-start justify-between gap-2"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-amber-100">{item.name}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">
-                        Niv. {['I', 'II', 'III', 'IV'][Math.min(3, item.tier - 1)]}
-                      </span>
+          <div className="space-y-4">
+            <div className="parchment-panel rounded-2xl p-4 space-y-3">
+              <div className="text-xs font-bold text-amber-200">
+                {lang === 'en' ? 'Equipped Gear' : 'Équipement porté'} ({hero.equipment.length})
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {hero.equipment.map((item) => (
+                  <div
+                    key={item.uid}
+                    className="p-3 rounded-xl bg-stone-900/85 border border-amber-500/25 flex items-start justify-between gap-2"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-amber-100">
+                          {lang === 'en' ? item.nameEn || item.name : item.nameFr || item.name}
+                        </span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">
+                          Tier {['I', 'II', 'III', 'IV'][Math.min(3, item.tier - 1)]}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-stone-300 mt-1 font-lore whitespace-pre-line">
+                        {lang === 'en' ? item.effectEn || item.effect : item.effectFr || item.effect}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-stone-400 mt-0.5">{item.effect}</div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      onClick={() =>
-                        updateHero((h) => ({
-                          ...h,
-                          equipment: h.equipment.map((eq) =>
-                            eq.uid === item.uid ? { ...eq, tier: eq.tier >= 4 ? 1 : eq.tier + 1 } : eq
-                          ),
-                        }))
-                      }
-                      className="px-1.5 py-1 rounded bg-stone-800 hover:bg-amber-600/30 text-[10px] text-amber-200"
-                      title="Améliorer niveau"
-                    >
-                      ↑
-                    </button>
                     <button
                       onClick={() =>
                         updateHero((h) => ({
@@ -1111,197 +1114,172 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                           equipment: h.equipment.filter((eq) => eq.uid !== item.uid),
                         }))
                       }
-                      className="p-1 rounded text-stone-500 hover:text-red-400"
+                      className="p-1 rounded text-stone-500 hover:text-red-400 shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
 
-            {/* Add equipment */}
-            <div className="pt-3 border-t border-stone-800 space-y-2">
-              <div className="text-xs font-semibold text-amber-200">Ajouter un objet / arme / monture</div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input
-                  value={newGearName}
-                  onChange={(e) => setNewGearName(e.target.value)}
-                  placeholder="Nom (ex: Andúril, Destrier...)"
-                  className="px-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-100 outline-none"
-                />
-                <select
-                  value={newGearSlot}
-                  onChange={(e) => setNewGearSlot(e.target.value as EquipmentItem['slot'])}
-                  className="px-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-200 outline-none"
-                >
-                  <option value="weapon">Arme</option>
-                  <option value="armor">Armure</option>
-                  <option value="trinket">Accessoire</option>
-                  <option value="mount">Monture</option>
-                </select>
-                <input
-                  value={newGearEffect}
-                  onChange={(e) => setNewGearEffect(e.target.value)}
-                  placeholder="Effet / mots-clés..."
-                  className="px-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-100 outline-none"
-                />
+            {/* Official 208-item Equipment Lexicon Browser */}
+            <div className="parchment-panel rounded-2xl p-4 space-y-3">
+              <div className="text-xs font-bold text-amber-200">
+                {lang === 'en'
+                  ? `Official Equipment Lexicon (${OFFICIAL_EQUIPMENT.length} items)`
+                  : `Lexique Officiel d’Équipement (${OFFICIAL_EQUIPMENT.length} objets I–IV)`}
               </div>
-              <button
-                onClick={() => {
-                  if (!newGearName.trim()) return;
-                  updateHero((h) => ({
-                    ...h,
-                    equipment: [
-                      ...h.equipment,
-                      {
-                        uid: uid(),
-                        name: newGearName.trim(),
-                        slot: newGearSlot,
-                        tier: 1,
-                        effect: newGearEffect.trim() || 'Objet équipé.',
-                        equipped: true,
-                      },
-                    ],
-                  }));
-                  setNewGearName('');
-                  setNewGearEffect('');
-                }}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-500/40 text-amber-100 text-xs font-semibold"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Ajouter à l’équipement
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <div className="relative flex-1 min-w-[160px]">
+                  <Search className="w-3.5 h-3.5 text-stone-500 absolute left-2.5 top-2" />
+                  <input
+                    value={equipQuery}
+                    onChange={(e) => setEquipQuery(e.target.value)}
+                    placeholder={lang === 'en' ? 'Search weapon, armor, mount...' : 'Rechercher arme, armure, monture...'}
+                    className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-100 outline-none"
+                  />
+                </div>
+                <select
+                  value={equipSlotFilter}
+                  onChange={(e) => setEquipSlotFilter(e.target.value as EquipmentItem['slot'] | 'all')}
+                  className="px-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-200"
+                >
+                  <option value="all">{lang === 'en' ? 'All types' : 'Tous types'}</option>
+                  <option value="weapon">{lang === 'en' ? 'Weapons' : 'Armes'}</option>
+                  <option value="armor">{lang === 'en' ? 'Armor' : 'Armures'}</option>
+                  <option value="trinket">{lang === 'en' ? 'Support / Trinkets' : 'Soutien / Accessoires'}</option>
+                  <option value="mount">{lang === 'en' ? 'Mounts' : 'Montures'}</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+                {filteredLexiconEquipment.map((eq) => (
+                  <div
+                    key={eq.id}
+                    className="p-2.5 rounded-xl bg-stone-900/80 border border-stone-800 hover:border-amber-500/40 flex flex-col justify-between gap-2"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold text-amber-100">
+                          {lang === 'en' ? eq.nameEn : eq.nameFr}
+                        </span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-amber-300 font-bold">
+                          {['I', 'II', 'III', 'IV'][Math.min(3, eq.tier - 1)]}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-stone-300 font-lore mt-1 whitespace-pre-line">
+                        {lang === 'en' ? eq.abilityEn : eq.abilityFr}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() =>
+                        updateHero((h) => ({
+                          ...h,
+                          equipment: [
+                            ...h.equipment,
+                            {
+                              uid: uid(),
+                              name: eq.nameFr,
+                              nameEn: eq.nameEn,
+                              nameFr: eq.nameFr,
+                              slot: eq.slot,
+                              tier: eq.tier,
+                              effect: eq.abilityFr,
+                              effectEn: eq.abilityEn,
+                              effectFr: eq.abilityFr,
+                              equipped: true,
+                            },
+                          ],
+                        }))
+                      }
+                      className="w-full py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-[11px] font-semibold text-amber-200"
+                    >
+                      + {lang === 'en' ? 'Equip' : 'Équiper'}
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
 
-        {/* SUB-TAB 4: DECKBUILDER (UPGRADES, TITLES, WEAKNESSES, CUSTOM CARDS) */}
+        {/* SUB-TAB 4: OFFICIAL 334-CARD LEXICON + DECK COMPOSITION */}
         {subTab === 'deckbuilder' && (
           <div className="space-y-4">
-            {/* Role Upgrades */}
-            {roleTemplate && roleTemplate.upgradeCards.length > 0 && (
-              <div className="parchment-panel rounded-2xl p-4 space-y-2.5">
+            {/* Official 334-Card Lexicon Browser */}
+            <div className="parchment-panel rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-bold text-amber-200">
-                  Améliorations du rôle {roleTemplate.name} (XP disponibles : {hero.xp})
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {roleTemplate.upgradeCards.map((u) => (
-                    <div
-                      key={u.id}
-                      className="p-2.5 rounded-xl bg-stone-900 border border-stone-800 flex items-start justify-between gap-2"
-                    >
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-bold text-stone-100">{u.name}</span>
-                          {renderSymbolBadge(u.symbol)}
-                        </div>
-                        <div className="text-[11px] text-stone-400 mt-0.5">{u.effect}</div>
-                      </div>
-                      <button
-                        onClick={() =>
-                          updateHero((h) => ({
-                            ...h,
-                            xp: Math.max(0, h.xp - u.xpCost),
-                            discard: [
-                              ...h.discard,
-                              {
-                                uid: uid(),
-                                templateId: u.id,
-                                name: u.name,
-                                category: 'role',
-                                symbol: u.symbol,
-                                xpCost: u.xpCost,
-                                trait: u.trait,
-                                effect: u.effect,
-                                roleId: roleTemplate.id,
-                              },
-                            ],
-                          }))
-                        }
-                        className="shrink-0 px-2 py-1 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-500/40 text-[11px] font-bold text-amber-200"
-                      >
-                        +{u.xpCost} XP
-                      </button>
-                    </div>
-                  ))}
+                  {lang === 'en'
+                    ? `Official Skill Card Lexicon (${OFFICIAL_SKILL_CARDS.length} cards) — XP: ${hero.xp}`
+                    : `Lexique Officiel des Cartes (${OFFICIAL_SKILL_CARDS.length} cartes) — XP : ${hero.xp}`}
                 </div>
               </div>
-            )}
-
-            {/* Add Weakness or Title */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="parchment-panel rounded-2xl p-4 space-y-2">
-                <div className="text-xs font-bold text-red-300">Ajouter une Faiblesse</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {WEAKNESS_CARDS.map((w) => (
-                    <button
-                      key={w.id}
-                      onClick={() =>
-                        updateHero((h) => ({
-                          ...h,
-                          discard: [
-                            ...h.discard,
-                            {
-                              uid: uid(),
-                              templateId: w.id,
-                              name: w.name,
-                              category: 'weakness',
-                              symbol: 'none',
-                              xpCost: 0,
-                              effect: w.effect,
-                            },
-                          ],
-                        }))
-                      }
-                      className="px-2.5 py-1 rounded-lg bg-red-950/50 hover:bg-red-900/60 border border-red-500/35 text-xs text-red-200"
-                    >
-                      + {w.name}
-                    </button>
-                  ))}
+              <div className="flex flex-wrap gap-2">
+                <div className="relative flex-1 min-w-[160px]">
+                  <Search className="w-3.5 h-3.5 text-stone-500 absolute left-2.5 top-2" />
+                  <input
+                    value={lexiconQuery}
+                    onChange={(e) => setLexiconQuery(e.target.value)}
+                    placeholder={lang === 'en' ? 'Search card, role, hero, keyword...' : 'Chercher carte, rôle, héros, mot-clé...'}
+                    className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-100 outline-none"
+                  />
                 </div>
+                <select
+                  value={lexiconCategory}
+                  onChange={(e) => setLexiconCategory(e.target.value as SkillCardCategory | 'all')}
+                  className="px-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-200"
+                >
+                  <option value="all">{lang === 'en' ? 'All categories' : 'Toutes catégories'}</option>
+                  <option value="role">{lang === 'en' ? 'Role & Upgrades' : 'Rôles & Évolutions'}</option>
+                  <option value="hero">{lang === 'en' ? 'Hero Cards' : 'Cartes Héros'}</option>
+                  <option value="title">{lang === 'en' ? 'Titles' : 'Titres'}</option>
+                  <option value="weakness">{lang === 'en' ? 'Weaknesses' : 'Faiblesses'}</option>
+                  <option value="basic">{lang === 'en' ? 'Basic' : 'Base'}</option>
+                </select>
               </div>
 
-              <div className="parchment-panel rounded-2xl p-4 space-y-2">
-                <div className="text-xs font-bold text-amber-300">Ajouter un Titre</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {TITLE_CARDS.map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() =>
-                        updateHero((h) => ({
-                          ...h,
-                          discard: [
-                            ...h.discard,
-                            {
-                              uid: uid(),
-                              templateId: t.id,
-                              name: t.name,
-                              category: 'title',
-                              symbol: t.symbol,
-                              xpCost: 0,
-                              effect: t.effect,
-                            },
-                          ],
-                        }))
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-96 overflow-y-auto pr-1">
+                {filteredLexiconSkills.map((lc) => {
+                  const previewCard = lexiconToSkillCard(lc);
+                  return (
+                    <SkillCardView
+                      key={lc.id}
+                      card={previewCard}
+                      lang={lang}
+                      heroColor={hero.color}
+                      compact
+                      actions={
+                        <button
+                          onClick={() =>
+                            updateHero((h) => ({
+                              ...h,
+                              xp: lc.xpCost > 0 ? Math.max(0, h.xp - lc.xpCost) : h.xp,
+                              discard: [...h.discard, lexiconToSkillCard(lc)],
+                            }))
+                          }
+                          className="w-full py-1 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-500/40 text-[11px] font-semibold text-amber-100"
+                        >
+                          + {lang === 'en' ? 'Add to deck' : 'Ajouter au deck'}
+                          {lc.xpCost > 0 ? ` (-${lc.xpCost} XP)` : ''}
+                        </button>
                       }
-                      className="px-2.5 py-1 rounded-lg bg-amber-950/50 hover:bg-amber-900/60 border border-amber-500/35 text-xs text-amber-200"
-                    >
-                      + {t.name}
-                    </button>
-                  ))}
-                </div>
+                    />
+                  );
+                })}
               </div>
             </div>
 
             {/* Custom Skill Card */}
             <div className="parchment-panel rounded-2xl p-4 space-y-2.5">
-              <div className="text-xs font-bold text-stone-200">Créer une carte personnalisée (extension / maison)</div>
+              <div className="text-xs font-bold text-stone-200">
+                {lang === 'en' ? 'Create Custom Card' : 'Créer une carte personnalisée'}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
                   value={customCardName}
                   onChange={(e) => setCustomCardName(e.target.value)}
-                  placeholder="Nom de la carte..."
+                  placeholder={lang === 'en' ? 'Card name...' : 'Nom de la carte...'}
                   className="px-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-100 outline-none"
                 />
                 <select
@@ -1309,14 +1287,14 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                   onChange={(e) => setCustomCardSymbol(e.target.value as CardSymbol)}
                   className="px-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-200 outline-none"
                 >
-                  <option value="success">★ Succès</option>
-                  <option value="fate">🍃 Destin</option>
-                  <option value="none">○ Vierge</option>
+                  <option value="success">★ {ui.success}</option>
+                  <option value="fate">🍃 {ui.fate}</option>
+                  <option value="none">○ {ui.blank}</option>
                 </select>
                 <input
                   value={customCardEffect}
                   onChange={(e) => setCustomCardEffect(e.target.value)}
-                  placeholder="Effet de la carte..."
+                  placeholder={lang === 'en' ? 'Ability text...' : 'Effet de la carte...'}
                   className="px-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-100 outline-none"
                 />
               </div>
@@ -1331,61 +1309,66 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                         uid: uid(),
                         templateId: `custom_${Date.now()}`,
                         name: customCardName.trim(),
+                        nameFr: customCardName.trim(),
+                        nameEn: customCardName.trim(),
                         category: 'custom',
                         symbol: customCardSymbol,
                         xpCost: 0,
                         effect: customCardEffect.trim() || 'Carte personnalisée.',
+                        effectFr: customCardEffect.trim() || 'Carte personnalisée.',
+                        effectEn: customCardEffect.trim() || 'Custom card.',
                       },
                     ],
                   }));
                   setCustomCardName('');
                   setCustomCardEffect('');
                 }}
-                className="px-3 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-500/40 text-amber-100 text-xs font-semibold"
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-500/40 text-amber-100 text-xs font-semibold"
               >
-                + Ajouter au deck
+                <Plus className="w-3.5 h-3.5" />
+                {lang === 'en' ? 'Add' : 'Ajouter'}
               </button>
             </div>
 
-            {/* Full Card List */}
-            <div className="parchment-panel rounded-2xl p-4 space-y-2">
-              <div className="text-xs font-bold text-stone-300">
-                Composition complète du deck ({hero.deck.length + hero.discard.length + hero.prepared.length} cartes)
+            {/* Current Hero Deck Cards (Card Grid) */}
+            <div className="parchment-panel rounded-2xl p-4 space-y-3">
+              <div className="text-xs font-bold text-stone-200">
+                {lang === 'en' ? 'Current Hero Deck' : 'Deck actuel du héros'} (
+                {hero.deck.length + hero.discard.length + hero.prepared.length})
               </div>
-              <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-96 overflow-y-auto pr-1">
                 {[
-                  ...hero.prepared.map((c) => ({ ...c, zone: 'Préparée' })),
-                  ...hero.deck.map((c) => ({ ...c, zone: 'Pioche' })),
-                  ...hero.discard.map((c) => ({ ...c, zone: 'Défausse' })),
-                ].map((card) => (
-                  <div
+                  ...hero.prepared.map((c) => ({ card: c, zone: lang === 'en' ? 'Prepared' : 'Préparée' })),
+                  ...hero.deck.map((c) => ({ card: c, zone: lang === 'en' ? 'Deck' : 'Pioche' })),
+                  ...hero.discard.map((c) => ({ card: c, zone: lang === 'en' ? 'Discard' : 'Défausse' })),
+                ].map(({ card, zone }) => (
+                  <SkillCardView
                     key={card.uid}
-                    className="px-2.5 py-1.5 rounded-lg bg-stone-900/75 border border-stone-800 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-400 shrink-0">
-                        {card.zone}
-                      </span>
-                      <span className="font-medium text-stone-100 truncate">{card.name}</span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {renderSymbolBadge(card.symbol)}
-                      <button
-                        onClick={() =>
-                          updateHero((h) => ({
-                            ...h,
-                            deck: h.deck.filter((c) => c.uid !== card.uid),
-                            discard: h.discard.filter((c) => c.uid !== card.uid),
-                            prepared: h.prepared.filter((c) => c.uid !== card.uid),
-                          }))
-                        }
-                        className="text-stone-500 hover:text-red-400"
-                        title="Retirer du deck"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
+                    card={card}
+                    lang={lang}
+                    heroColor={hero.color}
+                    compact
+                    actions={
+                      <div className="w-full flex items-center justify-between">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-400">
+                          {zone}
+                        </span>
+                        <button
+                          onClick={() =>
+                            updateHero((h) => ({
+                              ...h,
+                              deck: h.deck.filter((c) => c.uid !== card.uid),
+                              discard: h.discard.filter((c) => c.uid !== card.uid),
+                              prepared: h.prepared.filter((c) => c.uid !== card.uid),
+                            }))
+                          }
+                          className="text-stone-500 hover:text-red-400 p-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    }
+                  />
                 ))}
               </div>
             </div>
@@ -1393,13 +1376,13 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
         )}
       </div>
 
-      {/* Add Hero Modal */}
+      {/* Add Hero Modal with Official Portraits */}
       {showAddHeroModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="parchment-panel rounded-2xl max-w-xl w-full max-h-[85vh] overflow-y-auto p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-bold text-amber-200">
-                Recruter un Héros dans la Troupe
+                {lang === 'en' ? 'Recruit a Hero' : 'Recruter un Héros dans la Troupe'}
               </h3>
               <button
                 onClick={() => setShowAddHeroModal(false)}
@@ -1416,18 +1399,23 @@ export const DeckSimulator: React.FC<DeckSimulatorProps> = ({
                     key={h.id}
                     disabled={alreadyIn}
                     onClick={() => handleAddHeroToParty(h.id)}
-                    className="p-3 rounded-xl bg-stone-900 hover:bg-amber-950/30 disabled:opacity-40 border border-stone-800 hover:border-amber-500/40 text-left transition flex items-center justify-between"
+                    className="p-2.5 rounded-xl bg-stone-900 hover:bg-amber-950/30 disabled:opacity-40 border border-stone-800 hover:border-amber-500/40 text-left transition flex items-center gap-3"
                   >
-                    <div>
-                      <div className="text-xs font-bold text-amber-100 flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: h.color }} />
-                        {h.name}
+                    {h.portrait && (
+                      <img
+                        src={h.portrait}
+                        alt={h.name}
+                        className="w-10 h-12 rounded-lg object-cover object-top border border-amber-400/50 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-amber-100 truncate">
+                        {lang === 'en' ? h.nameEn || h.name : h.name}
                       </div>
-                      <div className="text-[10px] text-stone-400">
-                        {h.title} • {EXPANSIONS[h.expansion].short}
+                      <div className="text-[10px] text-stone-400 truncate">
+                        {EXPANSIONS[h.expansion].short} • ♥{h.maxDamage} ✦{h.maxFear} ★{h.maxInspiration ?? 4}
                       </div>
                     </div>
-                    <Shield className="w-4 h-4 text-amber-400/60" />
                   </button>
                 );
               })}
