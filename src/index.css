@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Cinzel', Georgia, serif;
+    --font-serif: 'Crimson Pro', Georgia, serif;
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #0c0e0c;
+    color: #ebe3d0;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-lore {
+    font-family: var(--font-serif);
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(12, 15, 12, 0.7);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(180, 142, 74, 0.35);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 175, 95, 0.55);
+}
+
+/* Subtle parchment & map surface textures */
+.bg-middle-earth {
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(168, 122, 46, 0.14) 0%, transparent 52%),
+    radial-gradient(ellipse at 85% 15%, rgba(30, 68, 48, 0.18) 0%, transparent 48%),
+    linear-gradient(180deg, #0d100d 0%, #121511 50%, #0b0d0b 100%);
+}
+
+.parchment-panel {
+  background: linear-gradient(160deg, rgba(28, 30, 24, 0.94) 0%, rgba(18, 20, 16, 0.96) 100%);
+  border: 1px solid rgba(196, 159, 86, 0.24);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 232, 180, 0.06);
+}
+
+.gold-border-glow {
+  border: 1px solid rgba(214, 173, 94, 0.45);
+  box-shadow: 0 0 24px rgba(214, 173, 94, 0.12), inset 0 1px 0 rgba(255, 235, 190, 0.12);
+}
+
+.board-canvas-bg {
+  background-color: #111511;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(196, 159, 86, 0.05) 0%, transparent 65%);
+}

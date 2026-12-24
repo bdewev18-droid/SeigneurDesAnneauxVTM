@@ -1,0 +1,1280 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  Grid,
+  Lock,
+  Unlock,
+  RotateCw,
+  FlipHorizontal,
+  Trash2,
+  Search,
+  Map as MapIcon,
+  Swords,
+  Shield,
+  Skull,
+  Image as ImageIcon,
+  Upload,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Crown,
+  Magnet,
+  Plus,
+  Minus,
+} from 'lucide-react';
+import {
+  CustomTileAsset,
+  EnemyCondition,
+  ExpansionId,
+  GameSession,
+  PlacedTile,
+  PlacedToken,
+} from '../types/game';
+import { BIOME_STYLES, getRotatedCells, getTileTemplate, TILE_CATALOG } from '../data/tiles';
+import { ENEMY_CATALOG, INTERACTION_TOKENS, TERRAIN_TOKENS } from '../data/tokens';
+import { EXPANSIONS } from '../data/expansions';
+import { uid } from '../lib/gameFactory';
+import {
+  deleteTileAsset,
+  fileToDataUrl,
+  getAllTileAssets,
+  inferTileKeyFromFilename,
+  saveTileAsset,
+} from '../lib/assetStore';
+
+interface BoardSimulatorProps {
+  session: GameSession;
+  onUpdateSession: (updater: (s: GameSession) => GameSession) => void;
+  compact?: boolean;
+}
+
+const CELL_SIZE = 156;
+
+type PaletteTab = 'tiles' | 'enemies' | 'tokens' | 'scans';
+
+type DragState =
+  | { kind: 'pan'; startClientX: number; startClientY: number; startPanX: number; startPanY: number }
+  | { kind: 'tile'; tileUid: string; startClientX: number; startClientY: number; origGridX: number; origGridY: number }
+  | { kind: 'token'; tokenUid: string; startClientX: number; startClientY: number; origX: number; origY: number }
+  | null;
+
+export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
+  session,
+  onUpdateSession,
+  compact = false,
+}) => {
+  const { board, party } = session;
+  const activeLayer = board.activeMap === 'journey' ? board.journey : board.battle;
+
+  const [paletteOpen, setPaletteOpen] = useState(!compact);
+  const [paletteTab, setPaletteTab] = useState<PaletteTab>('tiles');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expansionFilter, setExpansionFilter] = useState<ExpansionId | 'all'>('all');
+
+  const [zoom, setZoom] = useState(compact ? 0.72 : 0.88);
+  const [pan, setPan] = useState({ x: 140, y: 110 });
+  const [selectedTileUid, setSelectedTileUid] = useState<string | null>(null);
+  const [selectedTokenUid, setSelectedTokenUid] = useState<string | null>(null);
+  const [dragState, setDragState] = useState<DragState>(null);
+
+  const [customAssets, setCustomAssets] = useState<Record<string, CustomTileAsset>>({});
+  const [manualScanKey, setManualScanKey] = useState('100A');
+  const [customEnemyName, setCustomEnemyName] = useState('');
+
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    getAllTileAssets().then(setCustomAssets);
+  }, []);
+
+  const updateActiveLayer = (
+    updater: (layer: { tiles: PlacedTile[]; tokens: PlacedToken[] }) => {
+      tiles: PlacedTile[];
+      tokens: PlacedToken[];
+    }
+  ) => {
+    onUpdateSession((s) => {
+      const key = s.board.activeMap;
+      return {
+        ...s,
+        board: {
+          ...s.board,
+          [key]: updater(s.board[key]),
+        },
+      };
+    });
+  };
+
+  const selectedTile = useMemo(
+    () => activeLayer.tiles.find((t) => t.uid === selectedTileUid) || null,
+    [activeLayer.tiles, selectedTileUid]
+  );
+
+  const selectedToken = useMemo(
+    () => activeLayer.tokens.find((t) => t.uid === selectedTokenUid) || null,
+    [activeLayer.tokens, selectedTokenUid]
+  );
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      if (selectedTileUid) {
+        if (e.key.toLowerCase() === 'r') {
+          e.preventDefault();
+          rotateTile(selectedTileUid);
+        } else if (e.key.toLowerCase() === 'f') {
+          e.preventDefault();
+          flipTile(selectedTileUid);
+        } else if (e.key === 'Delete' || e.key === 'Backspace') {
+          e.preventDefault();
+          removeTile(selectedTileUid);
+        }
+      } else if (selectedTokenUid && (e.key === 'Delete' || e.key === 'Backspace')) {
+        e.preventDefault();
+        removeToken(selectedTokenUid);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const getViewportCenterWorld = () => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const cx = rect ? rect.width / 2 : 400;
+    const cy = rect ? rect.height / 2 : 300;
+    return {
+      x: (cx - pan.x) / zoom,
+      y: (cy - pan.y) / zoom,
+    };
+  };
+
+  const addTileToBoard = (code: string, side: 'A' | 'B' = 'A') => {
+    const center = getViewportCenterWorld();
+    const gridX = Math.round(center.x / CELL_SIZE) - 1;
+    const gridY = Math.round(center.y / CELL_SIZE);
+    const newTile: PlacedTile = {
+      uid: uid(),
+      code,
+      side,
+      gridX,
+      gridY,
+      rotation: 0,
+      locked: false,
+    };
+    updateActiveLayer((layer) => ({ ...layer, tiles: [...layer.tiles, newTile] }));
+    setSelectedTileUid(newTile.uid);
+    setSelectedTokenUid(null);
+  };
+
+  const rotateTile = (tileUid: string) => {
+    updateActiveLayer((layer) => ({
+      ...layer,
+      tiles: layer.tiles.map((t) =>
+        t.uid === tileUid ? { ...t, rotation: ((t.rotation + 90) % 360) as 0 | 90 | 180 | 270 } : t
+      ),
+    }));
+  };
+
+  const flipTile = (tileUid: string) => {
+    updateActiveLayer((layer) => ({
+      ...layer,
+      tiles: layer.tiles.map((t) => (t.uid === tileUid ? { ...t, side: t.side === 'A' ? 'B' : 'A' } : t)),
+    }));
+  };
+
+  const toggleTileLock = (tileUid: string) => {
+    updateActiveLayer((layer) => ({
+      ...layer,
+      tiles: layer.tiles.map((t) => (t.uid === tileUid ? { ...t, locked: !t.locked } : t)),
+    }));
+  };
+
+  const removeTile = (tileUid: string) => {
+    updateActiveLayer((layer) => ({
+      ...layer,
+      tiles: layer.tiles.filter((t) => t.uid !== tileUid),
+    }));
+    if (selectedTileUid === tileUid) setSelectedTileUid(null);
+  };
+
+  const spawnToken = (token: Omit<PlacedToken, 'uid' | 'x' | 'y'>) => {
+    const center = getViewportCenterWorld();
+    const jitterX = (Math.random() - 0.5) * 40;
+    const jitterY = (Math.random() - 0.5) * 40;
+    const placed: PlacedToken = {
+      ...token,
+      uid: uid(),
+      x: Math.round(center.x + jitterX),
+      y: Math.round(center.y + jitterY),
+    };
+    updateActiveLayer((layer) => ({ ...layer, tokens: [...layer.tokens, placed] }));
+    setSelectedTokenUid(placed.uid);
+    setSelectedTileUid(null);
+  };
+
+  const updateToken = (tokenUid: string, updater: (t: PlacedToken) => PlacedToken) => {
+    updateActiveLayer((layer) => ({
+      ...layer,
+      tokens: layer.tokens.map((t) => (t.uid === tokenUid ? updater(t) : t)),
+    }));
+  };
+
+  const removeToken = (tokenUid: string) => {
+    updateActiveLayer((layer) => ({
+      ...layer,
+      tokens: layer.tokens.filter((t) => t.uid !== tokenUid),
+    }));
+    if (selectedTokenUid === tokenUid) setSelectedTokenUid(null);
+  };
+
+  // Pointer dragging (mouse + touch)
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    setSelectedTileUid(null);
+    setSelectedTokenUid(null);
+    setDragState({
+      kind: 'pan',
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startPanX: pan.x,
+      startPanY: pan.y,
+    });
+  };
+
+  const handleTilePointerDown = (e: React.PointerEvent, tile: PlacedTile) => {
+    e.stopPropagation();
+    setSelectedTileUid(tile.uid);
+    setSelectedTokenUid(null);
+    if (board.lockAllTiles || tile.locked) return;
+    setDragState({
+      kind: 'tile',
+      tileUid: tile.uid,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origGridX: tile.gridX,
+      origGridY: tile.gridY,
+    });
+  };
+
+  const handleTokenPointerDown = (e: React.PointerEvent, token: PlacedToken) => {
+    e.stopPropagation();
+    setSelectedTokenUid(token.uid);
+    setSelectedTileUid(null);
+    setDragState({
+      kind: 'token',
+      tokenUid: token.uid,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origX: token.x,
+      origY: token.y,
+    });
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!dragState) return;
+    if (dragState.kind === 'pan') {
+      setPan({
+        x: dragState.startPanX + (e.clientX - dragState.startClientX),
+        y: dragState.startPanY + (e.clientY - dragState.startClientY),
+      });
+    } else if (dragState.kind === 'tile') {
+      const dxWorld = (e.clientX - dragState.startClientX) / zoom;
+      const dyWorld = (e.clientY - dragState.startClientY) / zoom;
+      const rawGridX = dragState.origGridX + dxWorld / CELL_SIZE;
+      const rawGridY = dragState.origGridY + dyWorld / CELL_SIZE;
+      const nextGridX = board.snapToGrid ? Math.round(rawGridX) : Number(rawGridX.toFixed(2));
+      const nextGridY = board.snapToGrid ? Math.round(rawGridY) : Number(rawGridY.toFixed(2));
+
+      updateActiveLayer((layer) => ({
+        ...layer,
+        tiles: layer.tiles.map((t) =>
+          t.uid === dragState.tileUid ? { ...t, gridX: nextGridX, gridY: nextGridY } : t
+        ),
+      }));
+    } else if (dragState.kind === 'token') {
+      const dxWorld = (e.clientX - dragState.startClientX) / zoom;
+      const dyWorld = (e.clientY - dragState.startClientY) / zoom;
+      updateActiveLayer((layer) => ({
+        ...layer,
+        tokens: layer.tokens.map((t) =>
+          t.uid === dragState.tokenUid
+            ? { ...t, x: Math.round(dragState.origX + dxWorld), y: Math.round(dragState.origY + dyWorld) }
+            : t
+        ),
+      }));
+    }
+  };
+
+  const handlePointerUp = () => {
+    setDragState(null);
+  };
+
+  const handleWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? -0.08 : 0.08;
+    setZoom((z) => Math.min(1.8, Math.max(0.35, Number((z + delta).toFixed(2)))));
+  };
+
+  const handleUploadScans = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const updated = { ...customAssets };
+    let importedCount = 0;
+
+    for (const file of Array.from(files)) {
+      const inferred = inferTileKeyFromFilename(file.name) || (files.length === 1 ? manualScanKey.toUpperCase() : null);
+      if (!inferred) continue;
+      const dataUrl = await fileToDataUrl(file);
+      const asset: CustomTileAsset = { key: inferred, dataUrl };
+      await saveTileAsset(asset);
+      updated[inferred] = asset;
+      importedCount++;
+    }
+
+    setCustomAssets(updated);
+    if (importedCount === 0) {
+      alert('Nommez vos fichiers avec le code tuile (ex: 201A.png, 100B.webp, C1A.jpg) pour l’association automatique.');
+    }
+  };
+
+  const handleRemoveScan = async (key: string) => {
+    await deleteTileAsset(key);
+    setCustomAssets((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const filteredTiles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return TILE_CATALOG.filter((t) => {
+      if (t.boardType !== board.activeMap) return false;
+      if (expansionFilter !== 'all' && t.expansion !== expansionFilter) return false;
+      if (!q) return true;
+      return (
+        t.code.toLowerCase().includes(q) ||
+        t.sideA.label.toLowerCase().includes(q) ||
+        t.sideB.label.toLowerCase().includes(q)
+      );
+    });
+  }, [board.activeMap, expansionFilter, searchQuery]);
+
+  const filteredEnemies = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return ENEMY_CATALOG.filter((en) => {
+      if (expansionFilter !== 'all' && en.expansion !== expansionFilter) return false;
+      if (!q) return true;
+      return en.name.toLowerCase().includes(q);
+    });
+  }, [expansionFilter, searchQuery]);
+
+  const toggleCondition = (tokenUid: string, cond: EnemyCondition) => {
+    updateToken(tokenUid, (t) => {
+      const list = t.conditions || [];
+      return {
+        ...t,
+        conditions: list.includes(cond) ? list.filter((c) => c !== cond) : [...list, cond],
+      };
+    });
+  };
+
+  return (
+    <div className="relative flex h-full w-full overflow-hidden bg-[#0e120e] select-none">
+      {/* Left Collapsible Palette */}
+      {paletteOpen && (
+        <aside className="w-72 sm:w-80 shrink-0 h-full border-r border-amber-500/20 bg-[#121612]/95 flex flex-col z-20">
+          {/* Palette Tabs */}
+          <div className="grid grid-cols-4 border-b border-stone-800 bg-stone-950/60 p-1 gap-1">
+            {[
+              { id: 'tiles', label: 'Tuiles', icon: MapIcon },
+              { id: 'enemies', label: 'Ennemis', icon: Skull },
+              { id: 'tokens', label: 'Pions', icon: Shield },
+              { id: 'scans', label: 'Scans', icon: ImageIcon },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setPaletteTab(tab.id as PaletteTab)}
+                  className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-medium transition ${
+                    paletteTab === tab.id
+                      ? 'bg-amber-600/25 text-amber-200 border border-amber-500/40'
+                      : 'text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 mb-0.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Search & Expansion Filter for Tiles / Enemies */}
+          {(paletteTab === 'tiles' || paletteTab === 'enemies') && (
+            <div className="p-2.5 space-y-2 border-b border-stone-800/80">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-stone-500 absolute left-2.5 top-2.5" />
+                <input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={paletteTab === 'tiles' ? 'Code tuile (ex: 201, 304)...' : 'Chercher un ennemi...'}
+                  className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700/80 text-xs text-stone-100 focus:border-amber-500 outline-none"
+                />
+              </div>
+              <select
+                value={expansionFilter}
+                onChange={(e) => setExpansionFilter(e.target.value as ExpansionId | 'all')}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700/80 text-xs text-stone-300 outline-none"
+              >
+                <option value="all">Toutes les extensions</option>
+                {Object.entries(EXPANSIONS).map(([id, exp]) => (
+                  <option key={id} value={id}>
+                    {exp.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Palette Content */}
+          <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
+            {/* TILES TAB */}
+            {paletteTab === 'tiles' && (
+              <>
+                <div className="text-[11px] text-stone-400 px-1 flex items-center justify-between">
+                  <span>
+                    {board.activeMap === 'journey' ? 'Tuiles de Voyage' : 'Plateaux de Combat'} ({filteredTiles.length})
+                  </span>
+                  <span className="text-amber-400/80">Clic A / B pour poser</span>
+                </div>
+                {filteredTiles.map((tile) => {
+                  const hasScanA = Boolean(customAssets[`${tile.code}A`]);
+                  const hasScanB = Boolean(customAssets[`${tile.code}B`]);
+                  return (
+                    <div
+                      key={tile.code}
+                      className="rounded-xl bg-stone-900/70 border border-stone-800 hover:border-amber-500/35 p-2.5 space-y-2 transition"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="font-display font-bold text-sm text-amber-200">{tile.code}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-400">
+                            {tile.cells.length} cases
+                          </span>
+                        </div>
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded border"
+                          style={{
+                            borderColor: `${EXPANSIONS[tile.expansion].color}55`,
+                            color: EXPANSIONS[tile.expansion].color,
+                          }}
+                        >
+                          {EXPANSIONS[tile.expansion].short}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          onClick={() => addTileToBoard(tile.code, 'A')}
+                          className="px-2 py-1.5 rounded-lg bg-stone-800/90 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/50 text-left transition"
+                        >
+                          <div className="flex items-center justify-between text-[11px] font-bold text-amber-100">
+                            <span>Face A</span>
+                            {hasScanA && <span className="text-[9px] text-emerald-400">SCAN</span>}
+                          </div>
+                          <div className="text-[10px] text-stone-400 truncate">{tile.sideA.label}</div>
+                        </button>
+                        <button
+                          onClick={() => addTileToBoard(tile.code, 'B')}
+                          className="px-2 py-1.5 rounded-lg bg-stone-800/90 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/50 text-left transition"
+                        >
+                          <div className="flex items-center justify-between text-[11px] font-bold text-amber-100">
+                            <span>Face B</span>
+                            {hasScanB && <span className="text-[9px] text-emerald-400">SCAN</span>}
+                          </div>
+                          <div className="text-[10px] text-stone-400 truncate">{tile.sideB.label}</div>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </>
+            )}
+
+            {/* ENEMIES TAB */}
+            {paletteTab === 'enemies' && (
+              <>
+                <div className="flex gap-1.5 mb-2">
+                  <input
+                    value={customEnemyName}
+                    onChange={(e) => setCustomEnemyName(e.target.value)}
+                    placeholder="Ennemi personnalisé..."
+                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-100 outline-none"
+                  />
+                  <button
+                    onClick={() => {
+                      if (!customEnemyName.trim()) return;
+                      spawnToken({
+                        category: 'enemy',
+                        templateId: 'custom_enemy',
+                        label: customEnemyName.trim(),
+                        color: '#b83b3b',
+                        count: 1,
+                        maxCount: 3,
+                        damage: 0,
+                        maxHp: 6,
+                        elite: false,
+                        conditions: [],
+                      });
+                      setCustomEnemyName('');
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-red-700/40 hover:bg-red-700/60 border border-red-500/40 text-red-100 text-xs font-semibold"
+                  >
+                    +
+                  </button>
+                </div>
+
+                {filteredEnemies.map((en) => (
+                  <button
+                    key={en.id}
+                    onClick={() =>
+                      spawnToken({
+                        category: 'enemy',
+                        templateId: en.id,
+                        label: en.name,
+                        color: en.color,
+                        count: en.isBoss ? 1 : 2,
+                        maxCount: en.maxCount,
+                        damage: 0,
+                        maxHp: en.baseHp,
+                        elite: Boolean(en.isBoss),
+                        conditions: [],
+                      })
+                    }
+                    className="w-full p-2.5 rounded-xl bg-stone-900/75 hover:bg-red-950/35 border border-stone-800 hover:border-red-500/40 text-left transition flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-stone-100 truncate flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: en.color }} />
+                        {en.name}
+                      </div>
+                      <div className="text-[10px] text-stone-400 mt-0.5">
+                        PV {en.baseHp} • Arm {en.armor} • Sor {en.sorcery} • Vit {en.speed}
+                      </div>
+                    </div>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-400 shrink-0">
+                      max {en.maxCount}
+                    </span>
+                  </button>
+                ))}
+              </>
+            )}
+
+            {/* TOKENS & HEROES TAB */}
+            {paletteTab === 'tokens' && (
+              <div className="space-y-4">
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-amber-300/90 font-semibold mb-1.5">
+                    Héros de la Troupe
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {party.map((h) => (
+                      <button
+                        key={h.uid}
+                        onClick={() =>
+                          spawnToken({
+                            category: 'hero',
+                            templateId: h.heroId,
+                            label: h.name,
+                            color: h.color,
+                            heroUid: h.uid,
+                          })
+                        }
+                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 text-xs font-medium text-stone-100 flex items-center gap-2 transition"
+                      >
+                        <span
+                          className="w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center text-white shrink-0"
+                          style={{ backgroundColor: h.color }}
+                        >
+                          {h.name.slice(0, 2).toUpperCase()}
+                        </span>
+                        <span className="truncate">{h.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-amber-300/90 font-semibold mb-1.5">
+                    Pions d’Interaction
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {INTERACTION_TOKENS.map((tok) => (
+                      <button
+                        key={tok.id}
+                        onClick={() =>
+                          spawnToken({
+                            category: 'interaction',
+                            templateId: tok.id,
+                            label: tok.label,
+                            color: tok.color,
+                            icon: tok.emoji,
+                          })
+                        }
+                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 text-xs text-stone-200 flex items-center gap-1.5 transition"
+                      >
+                        <span>{tok.emoji}</span>
+                        <span className="truncate">{tok.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-amber-300/90 font-semibold mb-1.5">
+                    Terrains & Obstacles
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {TERRAIN_TOKENS.map((ter) => (
+                      <button
+                        key={ter.id}
+                        onClick={() =>
+                          spawnToken({
+                            category: 'terrain',
+                            templateId: ter.id,
+                            label: ter.label,
+                            color: ter.color,
+                            icon: ter.emoji,
+                          })
+                        }
+                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 text-xs text-stone-200 flex items-center gap-1.5 transition"
+                      >
+                        <span>{ter.emoji}</span>
+                        <span className="truncate">{ter.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* SCANS TAB */}
+            {paletteTab === 'scans' && (
+              <div className="space-y-3">
+                <div className="p-3 rounded-xl bg-amber-950/25 border border-amber-500/30 text-xs text-stone-300 space-y-2">
+                  <div className="font-semibold text-amber-200">Importer vos scans de tuiles</div>
+                  <p className="text-[11px] text-stone-400 leading-relaxed">
+                    Sélectionnez un ou plusieurs scans (PNG/WebP/JPG). Si le fichier contient le code (ex:{' '}
+                    <code>201A.png</code>, <code>100B.webp</code>), il est associé automatiquement à la tuile !
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-stone-400">Code si 1 fichier :</span>
+                    <input
+                      value={manualScanKey}
+                      onChange={(e) => setManualScanKey(e.target.value.toUpperCase())}
+                      className="w-20 px-2 py-1 rounded bg-stone-900 border border-stone-700 text-xs text-amber-200 uppercase"
+                      placeholder="201A"
+                    />
+                  </div>
+                  <label className="flex items-center justify-center gap-2 w-full py-2 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-500/50 text-amber-100 font-semibold cursor-pointer transition">
+                    <Upload className="w-4 h-4" />
+                    Choisir des images de tuiles
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => handleUploadScans(e.target.files)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                <div className="text-[11px] text-stone-400 font-semibold">
+                  Scans enregistrés ({Object.keys(customAssets).length})
+                </div>
+                {Object.keys(customAssets).length === 0 ? (
+                  <div className="text-xs text-stone-500 text-center py-6 border border-dashed border-stone-800 rounded-xl">
+                    Aucun scan importé. Le rendu vectoriel Terre du Milieu est utilisé par défaut.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    {Object.values(customAssets).map((asset) => (
+                      <div
+                        key={asset.key}
+                        className="rounded-lg bg-stone-900 border border-stone-800 overflow-hidden relative group"
+                      >
+                        <img src={asset.dataUrl} alt={asset.key} className="w-full h-20 object-cover" />
+                        <div className="px-2 py-1 flex items-center justify-between text-[11px] font-bold text-amber-200">
+                          <span>{asset.key}</span>
+                          <button
+                            onClick={() => handleRemoveScan(asset.key)}
+                            className="text-stone-400 hover:text-red-400"
+                            title="Supprimer ce scan"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </aside>
+      )}
+
+      {/* Main Board Canvas */}
+      <div className="relative flex-1 h-full overflow-hidden">
+        {/* Top Floating Controls */}
+        <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+          <div className="flex items-center gap-1.5 pointer-events-auto">
+            <button
+              onClick={() => setPaletteOpen((o) => !o)}
+              className="p-2 rounded-xl bg-stone-950/90 border border-amber-500/30 text-amber-200 hover:bg-stone-900 shadow-lg transition"
+              title={paletteOpen ? 'Masquer la palette' : 'Ouvrir la palette'}
+            >
+              {paletteOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+            </button>
+
+            {/* Switch Journey vs Battle Map */}
+            <div className="flex items-center bg-stone-950/90 border border-amber-500/30 rounded-xl p-1 shadow-lg">
+              <button
+                onClick={() =>
+                  onUpdateSession((s) => ({ ...s, board: { ...s.board, activeMap: 'journey' } }))
+                }
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition ${
+                  board.activeMap === 'journey'
+                    ? 'bg-amber-600/30 text-amber-100 border border-amber-400/40'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                <MapIcon className="w-3.5 h-3.5" />
+                Voyage ({board.journey.tiles.length})
+              </button>
+              <button
+                onClick={() =>
+                  onUpdateSession((s) => ({ ...s, board: { ...s.board, activeMap: 'battle' } }))
+                }
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition ${
+                  board.activeMap === 'battle'
+                    ? 'bg-red-600/30 text-red-100 border border-red-400/40'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                <Swords className="w-3.5 h-3.5" />
+                Combat ({board.battle.tiles.length})
+              </button>
+            </div>
+          </div>
+
+          {/* Right Toolbar: Grid / Snap / Lock / Zoom */}
+          <div className="flex items-center gap-1 bg-stone-950/90 border border-amber-500/30 rounded-xl p-1 shadow-lg pointer-events-auto">
+            <button
+              onClick={() =>
+                onUpdateSession((s) => ({ ...s, board: { ...s.board, showGrid: !s.board.showGrid } }))
+              }
+              className={`p-1.5 rounded-lg transition ${
+                board.showGrid ? 'bg-amber-600/25 text-amber-200' : 'text-stone-400 hover:text-stone-200'
+              }`}
+              title="Afficher / masquer la grille"
+            >
+              <Grid className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() =>
+                onUpdateSession((s) => ({ ...s, board: { ...s.board, snapToGrid: !s.board.snapToGrid } }))
+              }
+              className={`p-1.5 rounded-lg transition ${
+                board.snapToGrid ? 'bg-amber-600/25 text-amber-200' : 'text-stone-400 hover:text-stone-200'
+              }`}
+              title="Aimantation grille (emboîtement)"
+            >
+              <Magnet className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() =>
+                onUpdateSession((s) => ({ ...s, board: { ...s.board, lockAllTiles: !s.board.lockAllTiles } }))
+              }
+              className={`p-1.5 rounded-lg transition ${
+                board.lockAllTiles ? 'bg-red-600/30 text-red-200' : 'text-stone-400 hover:text-stone-200'
+              }`}
+              title={board.lockAllTiles ? 'Déverrouiller les tuiles' : 'Verrouiller toutes les tuiles'}
+            >
+              {board.lockAllTiles ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
+            </button>
+            <div className="w-px h-5 bg-stone-800 mx-0.5" />
+            <button
+              onClick={() => setZoom((z) => Math.max(0.35, Number((z - 0.12).toFixed(2))))}
+              className="p-1.5 rounded-lg text-stone-300 hover:bg-stone-800"
+              title="Dézoomer"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+            <span className="text-[11px] font-mono text-stone-300 min-w-[38px] text-center">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.12).toFixed(2))))}
+              className="p-1.5 rounded-lg text-stone-300 hover:bg-stone-800"
+              title="Zoomer"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => {
+                setZoom(compact ? 0.72 : 0.88);
+                setPan({ x: 140, y: 110 });
+              }}
+              className="p-1.5 rounded-lg text-stone-300 hover:bg-stone-800"
+              title="Recentrer la vue"
+            >
+              <Maximize2 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Interactive World Canvas */}
+        <div
+          ref={canvasRef}
+          onPointerDown={handleCanvasPointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onWheel={handleWheel}
+          className="w-full h-full board-canvas-bg touch-none cursor-grab active:cursor-grabbing relative"
+          style={
+            board.showGrid
+              ? {
+                  backgroundSize: `${CELL_SIZE * zoom}px ${CELL_SIZE * zoom}px`,
+                  backgroundPosition: `${pan.x}px ${pan.y}px`,
+                  backgroundImage:
+                    'linear-gradient(to right, rgba(212,175,95,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(212,175,95,0.08) 1px, transparent 1px)',
+                }
+              : undefined
+          }
+        >
+          <div
+            style={{
+              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+              transformOrigin: '0 0',
+            }}
+            className="absolute top-0 left-0"
+          >
+            {/* TILES LAYER */}
+            {activeLayer.tiles.map((tile) => {
+              const template = getTileTemplate(tile.code);
+              if (!template) return null;
+              const rotatedCells = getRotatedCells(template.cells, tile.rotation);
+              const maxC = Math.max(...rotatedCells.map(([c]) => c));
+              const maxR = Math.max(...rotatedCells.map(([, r]) => r));
+              const width = (maxC + 1) * CELL_SIZE;
+              const height = (maxR + 1) * CELL_SIZE;
+              const sideInfo = tile.side === 'A' ? template.sideA : template.sideB;
+              const biome = BIOME_STYLES[sideInfo.biome];
+              const isSelected = selectedTileUid === tile.uid;
+              const assetKey = `${tile.code}${tile.side}`.toUpperCase();
+              const customAsset = customAssets[assetKey];
+
+              const cellSet = new Set(rotatedCells.map(([c, r]) => `${c},${r}`));
+
+              return (
+                <div
+                  key={tile.uid}
+                  onPointerDown={(e) => handleTilePointerDown(e, tile)}
+                  style={{
+                    left: tile.gridX * CELL_SIZE,
+                    top: tile.gridY * CELL_SIZE,
+                    width,
+                    height,
+                  }}
+                  className={`absolute transition-shadow ${
+                    board.lockAllTiles || tile.locked ? 'cursor-default' : 'cursor-move'
+                  } ${isSelected ? 'z-10' : 'z-0'}`}
+                >
+                  {/* Custom scanned image if imported */}
+                  {customAsset ? (
+                    <div
+                      className={`w-full h-full relative rounded-xl overflow-hidden ${
+                        isSelected ? 'ring-2 ring-amber-400 shadow-[0_0_24px_rgba(245,158,11,0.45)]' : ''
+                      }`}
+                    >
+                      <img
+                        src={customAsset.dataUrl}
+                        alt={assetKey}
+                        draggable={false}
+                        style={{ transform: `rotate(${tile.rotation}deg)` }}
+                        className="w-full h-full object-contain pointer-events-none"
+                      />
+                      <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-amber-500/40 text-[11px] font-display font-bold text-amber-200">
+                        {assetKey}
+                      </div>
+                    </div>
+                  ) : (
+                    /* Vector Middle-earth interlocking polymino tile */
+                    <div className="relative w-full h-full">
+                      {rotatedCells.map(([c, r], idx) => {
+                        const hasTop = cellSet.has(`${c},${r - 1}`);
+                        const hasBottom = cellSet.has(`${c},${r + 1}`);
+                        const hasLeft = cellSet.has(`${c - 1},${r}`);
+                        const hasRight = cellSet.has(`${c + 1},${r}`);
+
+                        return (
+                          <div
+                            key={`${c}-${r}`}
+                            style={{
+                              left: c * CELL_SIZE,
+                              top: r * CELL_SIZE,
+                              width: CELL_SIZE,
+                              height: CELL_SIZE,
+                              backgroundColor: biome.fill,
+                              borderTop: hasTop
+                                ? `1px dashed ${biome.stroke}66`
+                                : `3px solid ${isSelected ? '#f59e0b' : biome.stroke}`,
+                              borderBottom: hasBottom
+                                ? `1px dashed ${biome.stroke}66`
+                                : `3px solid ${isSelected ? '#f59e0b' : biome.stroke}`,
+                              borderLeft: hasLeft
+                                ? `1px dashed ${biome.stroke}66`
+                                : `3px solid ${isSelected ? '#f59e0b' : biome.stroke}`,
+                              borderRight: hasRight
+                                ? `1px dashed ${biome.stroke}66`
+                                : `3px solid ${isSelected ? '#f59e0b' : biome.stroke}`,
+                              borderTopLeftRadius: !hasTop && !hasLeft ? 12 : 0,
+                              borderTopRightRadius: !hasTop && !hasRight ? 12 : 0,
+                              borderBottomLeftRadius: !hasBottom && !hasLeft ? 12 : 0,
+                              borderBottomRightRadius: !hasBottom && !hasRight ? 12 : 0,
+                            }}
+                            className="absolute flex flex-col justify-between p-2.5 box-border shadow-inner"
+                          >
+                            {/* Subtle terrain texture */}
+                            <div
+                              className="absolute inset-2 rounded-lg opacity-20 pointer-events-none"
+                              style={{
+                                backgroundImage: `radial-gradient(${biome.accent} 1px, transparent 1px)`,
+                                backgroundSize: '16px 16px',
+                              }}
+                            />
+
+                            {idx === 0 && (
+                              <div className="relative z-10 flex items-center justify-between gap-1">
+                                <span
+                                  className="px-1.5 py-0.5 rounded bg-black/60 border text-xs font-display font-bold"
+                                  style={{ borderColor: `${biome.accent}66`, color: biome.accent }}
+                                >
+                                  {assetKey}
+                                </span>
+                                {tile.locked && <Lock className="w-3.5 h-3.5 text-amber-300/80" />}
+                              </div>
+                            )}
+
+                            {idx === 0 && (
+                              <div className="relative z-10 mt-auto">
+                                <div className="font-display text-[11px] font-bold text-stone-100/90 leading-tight drop-shadow">
+                                  {sideInfo.label}
+                                </div>
+                                <div className="text-[10px] text-stone-300/70">
+                                  {biome.label}
+                                  {sideInfo.features?.[0] ? ` • ${sideInfo.features[0]}` : ''}
+                                </div>
+                              </div>
+                            )}
+
+                            {idx > 0 && sideInfo.features?.[idx % sideInfo.features.length] && (
+                              <div className="relative z-10 m-auto text-[10px] uppercase tracking-widest opacity-45 font-display text-stone-200">
+                                {sideInfo.features[idx % sideInfo.features.length]}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* TOKENS & MINIATURES LAYER */}
+            {activeLayer.tokens.map((token) => {
+              const isSelected = selectedTokenUid === token.uid;
+              const linkedHero = token.heroUid ? party.find((h) => h.uid === token.heroUid) : null;
+
+              if (token.category === 'hero') {
+                return (
+                  <div
+                    key={token.uid}
+                    onPointerDown={(e) => handleTokenPointerDown(e, token)}
+                    style={{ left: token.x, top: token.y, transform: 'translate(-50%, -50%)' }}
+                    className={`absolute z-20 cursor-grab active:cursor-grabbing flex flex-col items-center ${
+                      isSelected ? 'scale-110' : ''
+                    } transition-transform`}
+                  >
+                    <div
+                      style={{ backgroundColor: token.color }}
+                      className={`w-12 h-12 rounded-full border-2 flex items-center justify-center font-display font-bold text-sm text-white shadow-xl ${
+                        isSelected
+                          ? 'border-amber-300 ring-4 ring-amber-400/40'
+                          : 'border-amber-200/80'
+                      }`}
+                    >
+                      {token.label.slice(0, 2).toUpperCase()}
+                    </div>
+                    <div className="mt-1 px-2 py-0.5 rounded-full bg-black/80 border border-amber-500/40 text-[10px] font-semibold text-amber-100 whitespace-nowrap shadow">
+                      {token.label}
+                      {linkedHero && (
+                        <span className="ml-1.5 text-[9px] text-stone-300">
+                          ❤️{linkedHero.damageCards.length}/{linkedHero.maxDamage} • 🧠{linkedHero.fearCards.length}/{linkedHero.maxFear}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (token.category === 'enemy') {
+                const count = token.count ?? 1;
+                const damage = token.damage ?? 0;
+                const maxHp = token.maxHp ?? 5;
+                return (
+                  <div
+                    key={token.uid}
+                    onPointerDown={(e) => handleTokenPointerDown(e, token)}
+                    style={{ left: token.x, top: token.y, transform: 'translate(-50%, -50%)' }}
+                    className={`absolute z-20 cursor-grab active:cursor-grabbing flex flex-col items-center ${
+                      isSelected ? 'scale-105' : ''
+                    } transition-transform`}
+                  >
+                    <div
+                      style={{ backgroundColor: token.color }}
+                      className={`relative w-14 h-14 rounded-xl border-2 flex flex-col items-center justify-center text-white shadow-xl ${
+                        token.elite
+                          ? 'border-amber-400 ring-2 ring-amber-400/50'
+                          : isSelected
+                          ? 'border-red-300 ring-4 ring-red-500/40'
+                          : 'border-red-950/90'
+                      }`}
+                    >
+                      {token.elite && (
+                        <Crown className="w-3.5 h-3.5 text-amber-300 absolute -top-2.5 drop-shadow" />
+                      )}
+                      <Skull className="w-5 h-5 opacity-90" />
+                      <span className="text-[11px] font-bold leading-none mt-0.5">×{count}</span>
+                      {damage > 0 && (
+                        <span className="absolute -bottom-2 -right-2 px-1.5 py-0.5 rounded-full bg-red-600 border border-white/60 text-[10px] font-bold shadow">
+                          -{damage}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1.5 px-2 py-0.5 rounded-md bg-black/85 border border-red-500/40 text-[10px] font-semibold text-red-100 whitespace-nowrap shadow">
+                      {token.label} <span className="text-stone-400">({Math.max(0, maxHp - damage)}/{maxHp})</span>
+                    </div>
+                    {token.conditions && token.conditions.length > 0 && (
+                      <div className="flex gap-1 mt-0.5">
+                        {token.conditions.map((c) => (
+                          <span
+                            key={c}
+                            className="px-1 py-0.2 rounded bg-purple-950/90 border border-purple-400/50 text-[9px] text-purple-200 uppercase"
+                          >
+                            {c === 'stunned' ? 'Étourdi' : c === 'sundered' ? 'Fracassé' : 'Renforcé'}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              // Interaction or Terrain token
+              return (
+                <div
+                  key={token.uid}
+                  onPointerDown={(e) => handleTokenPointerDown(e, token)}
+                  style={{ left: token.x, top: token.y, transform: 'translate(-50%, -50%)' }}
+                  className={`absolute z-15 cursor-grab active:cursor-grabbing flex flex-col items-center ${
+                    isSelected ? 'scale-110' : ''
+                  } transition-transform`}
+                >
+                  <div
+                    style={{ backgroundColor: `${token.color}dd` }}
+                    className={`w-10 h-10 ${
+                      token.category === 'terrain' ? 'rounded-lg' : 'rounded-full'
+                    } border-2 flex items-center justify-center text-lg shadow-lg ${
+                      isSelected ? 'border-amber-300 ring-4 ring-amber-400/35' : 'border-black/50'
+                    }`}
+                  >
+                    {token.icon || '●'}
+                  </div>
+                  <span className="mt-0.5 px-1.5 py-0.5 rounded bg-black/75 text-[9px] text-stone-200 whitespace-nowrap">
+                    {token.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Bottom Floating Selection Inspector */}
+        {selectedTile && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 parchment-panel gold-border-glow rounded-2xl px-4 py-2.5 flex items-center gap-2.5 shadow-2xl">
+            <span className="font-display font-bold text-sm text-amber-200">
+              Tuile {selectedTile.code}
+              {selectedTile.side}
+            </span>
+            <span className="text-xs text-stone-400">({selectedTile.rotation}°)</span>
+            <div className="w-px h-5 bg-stone-700" />
+            <button
+              onClick={() => rotateTile(selectedTile.uid)}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-xs text-stone-100 transition"
+              title="Pivoter 90° (R)"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              90°
+            </button>
+            <button
+              onClick={() => flipTile(selectedTile.uid)}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-xs text-stone-100 transition"
+              title="Retourner A/B (F)"
+            >
+              <FlipHorizontal className="w-3.5 h-3.5" />
+              Face {selectedTile.side === 'A' ? 'B' : 'A'}
+            </button>
+            <button
+              onClick={() => toggleTileLock(selectedTile.uid)}
+              className={`p-1.5 rounded-lg transition ${
+                selectedTile.locked ? 'bg-amber-600/30 text-amber-200' : 'bg-stone-800 text-stone-300'
+              }`}
+              title="Verrouiller cette tuile"
+            >
+              {selectedTile.locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              onClick={() => removeTile(selectedTile.uid)}
+              className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-800/70 text-red-200 transition"
+              title="Retirer du plateau (Suppr)"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {selectedToken && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 parchment-panel gold-border-glow rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-center gap-2.5 shadow-2xl max-w-[92%]">
+            <span className="font-display font-bold text-sm text-amber-200">{selectedToken.label}</span>
+
+            {selectedToken.category === 'enemy' && (
+              <>
+                <div className="w-px h-5 bg-stone-700" />
+                {/* Count */}
+                <div className="flex items-center gap-1 text-xs">
+                  <span className="text-stone-400">Fig:</span>
+                  <button
+                    onClick={() =>
+                      updateToken(selectedToken.uid, (t) => ({
+                        ...t,
+                        count: Math.max(1, (t.count ?? 1) - 1),
+                      }))
+                    }
+                    className="p-1 rounded bg-stone-800 hover:bg-stone-700"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <span className="font-bold text-stone-100 w-4 text-center">{selectedToken.count ?? 1}</span>
+                  <button
+                    onClick={() =>
+                      updateToken(selectedToken.uid, (t) => ({
+                        ...t,
+                        count: Math.min(t.maxCount ?? 3, (t.count ?? 1) + 1),
+                      }))
+                    }
+                    className="p-1 rounded bg-stone-800 hover:bg-stone-700"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
+
+                {/* Damage */}
+                <div className="flex items-center gap-1 text-xs">
+                  <span className="text-red-300">Dégâts:</span>
+                  <button
+                    onClick={() =>
+                      updateToken(selectedToken.uid, (t) => ({
+                        ...t,
+                        damage: Math.max(0, (t.damage ?? 0) - 1),
+                      }))
+                    }
+                    className="p-1 rounded bg-stone-800 hover:bg-stone-700"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <span className="font-bold text-red-300 min-w-[20px] text-center">
+                    {selectedToken.damage ?? 0}
+                  </span>
+                  <button
+                    onClick={() =>
+                      updateToken(selectedToken.uid, (t) => ({
+                        ...t,
+                        damage: (t.damage ?? 0) + 1,
+                      }))
+                    }
+                    className="p-1 rounded bg-red-900/60 hover:bg-red-800/70"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
+
+                {/* Elite toggle */}
+                <button
+                  onClick={() =>
+                    updateToken(selectedToken.uid, (t) => ({ ...t, elite: !t.elite }))
+                  }
+                  className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs border transition ${
+                    selectedToken.elite
+                      ? 'bg-amber-600/30 border-amber-400 text-amber-200'
+                      : 'bg-stone-800 border-stone-700 text-stone-400'
+                  }`}
+                >
+                  <Crown className="w-3 h-3" />
+                  Élite
+                </button>
+
+                {/* Conditions */}
+                <button
+                  onClick={() => toggleCondition(selectedToken.uid, 'stunned')}
+                  className={`px-2 py-1 rounded-lg text-[11px] border ${
+                    selectedToken.conditions?.includes('stunned')
+                      ? 'bg-purple-700/40 border-purple-400 text-purple-100'
+                      : 'bg-stone-800 border-stone-700 text-stone-400'
+                  }`}
+                >
+                  Étourdi
+                </button>
+                <button
+                  onClick={() => toggleCondition(selectedToken.uid, 'sundered')}
+                  className={`px-2 py-1 rounded-lg text-[11px] border ${
+                    selectedToken.conditions?.includes('sundered')
+                      ? 'bg-orange-700/40 border-orange-400 text-orange-100'
+                      : 'bg-stone-800 border-stone-700 text-stone-400'
+                  }`}
+                >
+                  Fracassé
+                </button>
+              </>
+            )}
+
+            <button
+              onClick={() => removeToken(selectedToken.uid)}
+              className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-800/70 text-red-200 transition"
+              title="Retirer du plateau (Suppr)"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
