@@ -613,96 +613,41 @@ function tileCenter2D(tile: PlacedTile): { x: number; y: number; w: number; h: n
 const miniatureTexLoader = new THREE.TextureLoader();
 
 /**
- * Option 1: Watertight Welded Double-Sided 3D Painted Miniature with Articulated Walking Legs!
+ * Option 1: Watertight Welded Double-Sided 3D Painted Miniature on a classic 3D tabletop base!
  * - Front & back silhouettes are welded at z=0 (zero gap / zero seam tear!)
- * - No plastic base — stands directly on the terrain with articulated 3D striding boots!
+ * - Clean 3D miniature base moves smoothly with the hero!
  */
 function createSculptedMiniature3D(
   frontUrl: string,
   backUrl: string,
   depthUrl: string,
   height = 1.72,
-  aspect = 512 / 640,
-  footStyle: 'wizard' | 'hobbit' = 'wizard'
+  aspect = 512 / 640
 ): THREE.Group {
   const g = new THREE.Group();
 
-  // 1. Soft natural ground contact shadow (NO plastic base!)
-  const shadowDisk = new THREE.Mesh(
-    new THREE.CircleGeometry(0.46, 24),
-    new THREE.MeshBasicMaterial({
-      color: 0x050605,
-      transparent: true,
-      opacity: 0.38,
-      depthWrite: false,
-    })
+  // 1. Classic 3D Tabletop Miniature Base (black beveled rim + warm earth top)
+  const rim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.48, 0.12, 24),
+    new THREE.MeshStandardMaterial({ color: 0x1d1b18, roughness: 0.62, metalness: 0.3 })
   );
-  shadowDisk.rotation.x = -Math.PI / 2;
-  shadowDisk.position.y = 0.02;
-  g.add(shadowDisk);
+  rim.position.y = 0.06;
+  rim.castShadow = true;
+  rim.receiveShadow = true;
+  g.add(rim);
 
-  // 2. Articulated 3D Legs tucked right under the robe/skirt hem!
-  const legMat = new THREE.MeshStandardMaterial({
-    color: footStyle === 'hobbit' ? 0xd9a984 : 0x35373b,
-    roughness: 0.85,
-  });
-  const shoeMat = new THREE.MeshStandardMaterial({
-    color: footStyle === 'hobbit' ? 0xdfb18c : 0x3f2918,
-    roughness: 0.82,
-  });
-  const buckleMat = new THREE.MeshStandardMaterial({ color: 0xb8964b, metalness: 0.6, roughness: 0.35 });
+  const earth = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.40, 0.40, 0.03, 24),
+    new THREE.MeshStandardMaterial({ color: 0x6f553b, roughness: 0.94 })
+  );
+  earth.position.y = 0.125;
+  earth.receiveShadow = true;
+  g.add(earth);
 
-  const makeLeg = (name: string, xOff: number) => {
-    const hip = new THREE.Group();
-    hip.name = name;
-    hip.position.set(xOff, 0.28, 0);
-
-    const ankle = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.052, 0.20, 8), legMat);
-    ankle.position.y = -0.10;
-    ankle.castShadow = true;
-    hip.add(ankle);
-
-    if (footStyle === 'hobbit') {
-      // Bare Hobbit foot with warm skin tone & subtle brown hair tuft on top!
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.065, 0.21), shoeMat);
-      foot.position.set(0, -0.22, 0.05);
-      foot.castShadow = true;
-      hip.add(foot);
-      const hair = new THREE.Mesh(
-        new THREE.BoxGeometry(0.10, 0.025, 0.10),
-        new THREE.MeshStandardMaterial({ color: 0x4f301b, roughness: 0.95 })
-      );
-      hair.position.set(0, -0.18, 0.04);
-      hip.add(hair);
-    } else {
-      // Pointed medieval wizard shoe (heel + rounded instep + tapered pointed toe!)
-      const heel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.14), shoeMat);
-      heel.position.set(0, -0.22, 0.02);
-      heel.castShadow = true;
-      hip.add(heel);
-
-      const toe = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.18, 8), shoeMat);
-      toe.rotation.x = Math.PI / 2 - 0.14;
-      toe.scale.set(1.0, 1.0, 0.72);
-      toe.position.set(0, -0.215, 0.155);
-      toe.castShadow = true;
-      hip.add(toe);
-
-      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.03), buckleMat);
-      buckle.position.set(0, -0.18, 0.09);
-      hip.add(buckle);
-    }
-
-    return hip;
-  };
-
-  g.add(makeLeg('leftLeg', -0.11));
-  g.add(makeLeg('rightLeg', 0.11));
-
-  // 3. Watertight Welded Double-Sided 3D Relief Torso/Body — robe hem reaches right down to his wizard shoes!
+  // 2. Watertight Welded Double-Sided 3D Relief Figure standing directly on top of the 3D base!
   const w = height * aspect;
   const h = height;
-  const centerY = 0.06 + h / 2;
+  const centerY = 0.12 + h / 2;
 
   const frontTex = miniatureTexLoader.load(frontUrl);
   frontTex.colorSpace = THREE.SRGBColorSpace;
@@ -788,30 +733,25 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   group.add(body);
 
   if (isGandalf) {
-    // Sculpted double-sided painted 3D miniature of Gandalf (front + back + 3D relief + wizard shoes!)
     const sculpted = createSculptedMiniature3D(
       './assets/miniatures/gandalf_front.webp',
       './assets/miniatures/gandalf_back.webp',
       './assets/miniatures/gandalf_depth.png',
-      1.88,
-      512 / 640,
-      'wizard'
+      1.85,
+      512 / 640
     );
     body.add(sculpted);
 
-    // Subtle magical blue staff glow
     const staffLight = new THREE.PointLight(0x9be7ff, 1.35, 4.2);
     staffLight.position.set(-0.36, 1.75, 0.16);
     body.add(staffLight);
   } else if (isCalamente) {
-    // Sculpted double-sided painted 3D miniature of Calamente Touque (shorter Hobbit scale + bare Hobbit feet!)
     const sculpted = createSculptedMiniature3D(
       './assets/miniatures/calamente_front.webp',
       './assets/miniatures/calamente_back.webp',
       './assets/miniatures/calamente_depth.png',
       1.42,
-      1.0,
-      'hobbit'
+      1.0
     );
     body.add(sculpted);
   } else {
