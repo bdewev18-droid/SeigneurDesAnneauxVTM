@@ -152,17 +152,19 @@ export function App() {
     }
   };
 
-  const handleCompleteChapter = () => {
+  const [showChapterModal, setShowChapterModal] = useState(false);
+
+  const handleOpenChapterModal = () => {
+    if (!activeSession) return;
+    setShowChapterModal(true);
+  };
+
+  const handleChapterVictory = () => {
     if (!activeSession) return;
     const currentChapter = activeSession.chapter ?? 1;
+    setShowChapterModal(false);
 
     if (currentChapter >= TOTAL_CHAPTERS) {
-      const ok = confirm(
-        lang === 'en'
-          ? `Finish "${activeSession.campaignName}" (Chapter ${TOTAL_CHAPTERS}/${TOTAL_CHAPTERS})?`
-          : `Terminer l'histoire « ${activeSession.campaignName} » (Chapitre ${TOTAL_CHAPTERS}/${TOTAL_CHAPTERS}) ?`
-      );
-      if (!ok) return;
       handleUpdateSession((s) => ({
         ...s,
         chapter: TOTAL_CHAPTERS,
@@ -173,13 +175,6 @@ export function App() {
     }
 
     const nextChapter = currentChapter + 1;
-    const ok = confirm(
-      lang === 'en'
-        ? `Complete Chapter ${currentChapter} and open Chapter ${nextChapter}/${TOTAL_CHAPTERS}? The board will reset for the new chapter.`
-        : `Terminer le chapitre ${currentChapter} et ouvrir le chapitre ${nextChapter}/${TOTAL_CHAPTERS} ? Le plateau sera réinitialisé pour le nouveau chapitre.`
-    );
-    if (!ok) return;
-
     const { activeMap, journeyTiles, battleTiles } = buildChapterStartingTiles(
       activeSession.campaignId,
       nextChapter
@@ -216,6 +211,16 @@ export function App() {
     }));
   };
 
+  const handleChapterDefeatArchive = () => {
+    if (!activeSession) return;
+    setShowChapterModal(false);
+    handleUpdateSession((s) => ({
+      ...s,
+      status: 'archived',
+    }));
+    setView('home');
+  };
+
   return (
     <div
       className={`${
@@ -226,7 +231,7 @@ export function App() {
         view={view}
         onGoHome={() => setView('home')}
         session={activeSession}
-        onCompleteChapter={handleCompleteChapter}
+        onCompleteChapter={handleOpenChapterModal}
         user={user}
         syncStatus={syncStatus}
         lastSyncResult={lastSyncResult}
@@ -246,6 +251,78 @@ export function App() {
         <main className="flex-1 min-h-0 w-full overflow-hidden">
           <BoardSimulator session={activeSession} onUpdateSession={handleUpdateSession} />
         </main>
+      )}
+
+      {/* Chapter Finished Modal: Victory (Next Chapter) vs Defeat (Archive) */}
+      {showChapterModal && activeSession && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md parchment-panel gold-border-glow rounded-2xl p-5 space-y-4 shadow-2xl">
+            <div className="space-y-1">
+              <div className="text-xs uppercase tracking-widest text-amber-400/90 font-semibold">
+                {activeSession.campaignName} • {lang === 'en' ? 'Chapter' : 'Chapitre'}{' '}
+                {activeSession.chapter ?? 1}/{TOTAL_CHAPTERS}
+              </div>
+              <h3 className="font-display text-lg font-bold text-amber-100">
+                {lang === 'en' ? 'Chapter Finished' : 'Chapitre terminé'}
+              </h3>
+              <p className="text-xs text-stone-300 leading-relaxed">
+                {lang === 'en'
+                  ? 'What is the outcome of this chapter?'
+                  : 'Quelle est l’issue de ce chapitre ?'}
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                onClick={handleChapterVictory}
+                className="w-full p-3.5 rounded-xl bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-500/50 text-left transition cursor-pointer flex items-center justify-between gap-3"
+              >
+                <div>
+                  <div className="text-sm font-bold text-emerald-100">
+                    🏆{' '}
+                    {(activeSession.chapter ?? 1) >= TOTAL_CHAPTERS
+                      ? lang === 'en'
+                        ? 'Victory — Complete Story'
+                        : 'Victoire — Terminer la campagne'
+                      : lang === 'en'
+                      ? `Victory — Next Chapter (${(activeSession.chapter ?? 1) + 1}/${TOTAL_CHAPTERS})`
+                      : `Victoire — Passer au chapitre ${(activeSession.chapter ?? 1) + 1}/${TOTAL_CHAPTERS}`}
+                  </div>
+                  <div className="text-[11px] text-emerald-200/75 mt-0.5">
+                    {lang === 'en'
+                      ? 'Resets the board with the next chapter starting tiles.'
+                      : 'Ouvre le chapitre suivant avec sa mise en place de départ.'}
+                  </div>
+                </div>
+              </button>
+
+              <button
+                onClick={handleChapterDefeatArchive}
+                className="w-full p-3.5 rounded-xl bg-red-950/60 hover:bg-red-900/60 border border-red-500/45 text-left transition cursor-pointer flex items-center justify-between gap-3"
+              >
+                <div>
+                  <div className="text-sm font-bold text-red-100">
+                    💀 {lang === 'en' ? 'Defeat — Archive Game' : 'Défaite — Archiver la partie'}
+                  </div>
+                  <div className="text-[11px] text-red-200/75 mt-0.5">
+                    {lang === 'en'
+                      ? 'Archives this campaign in your history and returns to Home.'
+                      : 'Archive cette partie dans votre historique et retourne à l’accueil.'}
+                  </div>
+                </div>
+              </button>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                onClick={() => setShowChapterModal(false)}
+                className="px-3.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs text-stone-200 transition cursor-pointer"
+              >
+                {lang === 'en' ? 'Cancel' : 'Continuer le chapitre'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

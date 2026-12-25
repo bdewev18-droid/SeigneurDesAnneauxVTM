@@ -133,8 +133,12 @@ export const TopBar: React.FC<TopBarProps> = ({
             {isCompleted ? (
               <span className="inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-500/45 text-emerald-200 text-[11px] sm:text-xs font-semibold whitespace-nowrap">
                 <Trophy className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{lang === 'en' ? 'Story Completed' : 'Histoire terminée'}</span>
+                <span className="hidden sm:inline">{lang === 'en' ? 'Story Completed' : 'Victoire • Terminée'}</span>
                 <span className="sm:hidden">Terminée</span>
+              </span>
+            ) : session.status === 'archived' ? (
+              <span className="inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-red-950/60 border border-red-500/45 text-red-200 text-[11px] sm:text-xs font-semibold whitespace-nowrap">
+                <span>{lang === 'en' ? 'Archived (Defeat)' : 'Archivée (Défaite)'}</span>
               </span>
             ) : (
               <button
@@ -147,17 +151,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                   <CheckCircle2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 )}
                 <span className="hidden sm:inline">
-                  {isFinalChapter
-                    ? lang === 'en'
-                      ? 'Finish Story'
-                      : "Terminer l'histoire"
-                    : lang === 'en'
-                    ? 'Complete Chapter'
-                    : 'Terminer le chapitre'}
+                  {lang === 'en' ? 'Chapter Finished' : 'Chapitre terminé'}
                 </span>
-                <span className="sm:hidden">
-                  {isFinalChapter ? 'Fin' : 'Fin Ch.'}
-                </span>
+                <span className="sm:hidden">Ch. fini</span>
               </button>
             )}
           </div>

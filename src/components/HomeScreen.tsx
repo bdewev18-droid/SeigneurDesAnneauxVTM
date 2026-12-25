@@ -198,7 +198,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                                   {s.status === 'completed' ? (
                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-950/70 border border-emerald-500/45 text-[11px] font-semibold text-emerald-200">
                                       <Trophy className="w-3 h-3" />
-                                      {lang === 'en' ? 'Completed' : 'Terminée'}
+                                      {lang === 'en' ? 'Victory' : 'Victoire'}
+                                    </span>
+                                  ) : s.status === 'archived' ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-950/70 border border-red-500/45 text-[11px] font-semibold text-red-200">
+                                      {lang === 'en'
+                                        ? `Defeat • Ch.${chapter}`
+                                        : `Défaite • Archivée (Ch.${chapter})`}
                                     </span>
                                   ) : (
                                     <span className="px-2 py-0.5 rounded-md bg-stone-950/90 border border-stone-700/80 text-[11px] font-semibold text-amber-200">
