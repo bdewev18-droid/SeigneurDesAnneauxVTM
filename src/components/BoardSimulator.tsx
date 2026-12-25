@@ -493,12 +493,22 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       explored: true,
       locked: false,
     };
+    const t100B: PlacedTile = {
+      uid: uid(),
+      code: '100',
+      side: 'B',
+      gridX: 1.48,
+      gridY: 0.42,
+      rotation: 0,
+      explored: true,
+      locked: false,
+    };
     const t101B: PlacedTile = {
       uid: uid(),
       code: '101',
       side: 'B',
-      gridX: 1.52,
-      gridY: 0.44,
+      gridX: -0.55,
+      gridY: 1.4,
       rotation: 0,
       explored: true,
       locked: false,
@@ -507,8 +517,8 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       uid: uid(),
       code: '101',
       side: 'A',
-      gridX: -0.62,
-      gridY: 1.45,
+      gridX: 0.9,
+      gridY: 1.85,
       rotation: 0,
       explored: true,
       locked: false,
@@ -522,24 +532,14 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       y: 110,
       color: '#8e99a6',
     };
-    const exploreTok: PlacedToken = {
-      uid: uid(),
-      category: 'interaction',
-      templateId: 'explore',
-      label: 'Exploration',
-      x: 340,
-      y: 210,
-      color: '#d4a64a',
-      icon: '🧭',
-    };
     onUpdateSession((s) => ({
       ...s,
       board: {
         ...s.board,
         activeMap: 'journey',
         journey: {
-          tiles: [t100A, t101B, t101A],
-          tokens: [gandalfTok, exploreTok],
+          tiles: [t100A, t100B, t101B, t101A],
+          tokens: [gandalfTok],
         },
       },
     }));

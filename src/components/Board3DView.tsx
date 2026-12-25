@@ -14,6 +14,82 @@ interface Board3DViewProps {
 
 const SCALE = 0.02; // 100px 2D -> 2.0 units 3D
 
+/** Tiles that have pre-generated pixel-accurate height, normal & water maps in public/assets/tiles_3d/ */
+const TILES_WITH_3D_MAPS = new Set(['100A', '100B', '101A', '101B']);
+
+const WATER_VERTEX_SHADER = `
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+  uniform float uTime;
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+    // Gentle real-time water wave ripples
+    float wave = sin(pos.x * 7.5 + uTime * 2.2) * 0.008 + cos(pos.y * 6.5 - uTime * 1.8) * 0.008;
+    pos.z += wave;
+    vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
+    vWorldPos = worldPosition.xyz;
+    gl_Position = projectionMatrix * viewMatrix * worldPosition;
+  }
+`;
+
+const WATER_FRAGMENT_SHADER = `
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+  uniform sampler2D uWaterMask;
+  uniform float uTime;
+  uniform float uFogged;
+
+  // Smooth procedural ripple height for realistic specular glints
+  float ripple(vec2 p, float t) {
+    float r1 = sin(p.x * 16.0 + t * 2.4 + sin(p.y * 9.0 - t * 1.3));
+    float r2 = cos(p.y * 19.0 - t * 2.1 + cos(p.x * 11.0 + t * 1.7));
+    float r3 = sin((p.x + p.y) * 24.0 + t * 3.1);
+    return (r1 * 0.45 + r2 * 0.35 + r3 * 0.20);
+  }
+
+  void main() {
+    float mask = texture2D(uWaterMask, vUv).r;
+    if (mask < 0.08) discard;
+
+    vec2 flowUv = vWorldPos.xz * 1.4;
+    float h0 = ripple(flowUv, uTime);
+    float hx = ripple(flowUv + vec2(0.04, 0.0), uTime);
+    float hz = ripple(flowUv + vec2(0.0, 0.04), uTime);
+
+    vec3 normal = normalize(vec3((h0 - hx) * 1.6, 1.0, (h0 - hz) * 1.6));
+    vec3 lightDir = normalize(vec3(0.55, 0.85, 0.45));
+    vec3 viewDir = normalize(cameraPosition - vWorldPos);
+    vec3 halfVec = normalize(lightDir + viewDir);
+
+    // Fresnel & sparkling sun glints
+    float fresnel = pow(1.0 - max(dot(normal, viewDir), 0.0), 3.0);
+    float spec = pow(max(dot(normal, halfVec), 0.0), 42.0);
+
+    // Rich realistic Middle-earth river palette (deep teal-blue + shimmering sky reflection)
+    vec3 deepColor = vec3(0.11, 0.27, 0.38);
+    vec3 shallowColor = vec3(0.24, 0.47, 0.56);
+    vec3 skyReflect = vec3(0.68, 0.82, 0.90);
+    vec3 sunGlint = vec3(1.0, 0.94, 0.78);
+
+    vec3 col = mix(shallowColor, deepColor, smoothstep(0.15, 0.75, mask));
+    col = mix(col, skyReflect, fresnel * 0.48);
+    col += sunGlint * spec * 0.95;
+
+    // Animated shoreline foam right along the riverbanks
+    float foamEdge = smoothstep(0.08, 0.30, mask) * (1.0 - smoothstep(0.30, 0.55, mask));
+    float foamWave = 0.6 + 0.4 * sin(vWorldPos.x * 18.0 + vWorldPos.z * 14.0 + uTime * 3.0);
+    col = mix(col, vec3(0.86, 0.92, 0.94), foamEdge * foamWave * 0.45);
+
+    if (uFogged > 0.5) {
+      col *= 0.28;
+    }
+
+    float alpha = smoothstep(0.08, 0.32, mask) * 0.78;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
 function tileCenter2D(tile: PlacedTile): { x: number; y: number; w: number; h: number } {
   const key = `${tile.code}${tile.side}`.toUpperCase();
   const asset = BUILTIN_TILE_ASSETS[key];
@@ -27,191 +103,15 @@ function tileCenter2D(tile: PlacedTile): { x: number; y: number; w: number; h: n
   };
 }
 
-/** Build a stylized 3D Pine / Oak tree */
-function createTree3D(variant: 'pine' | 'autumn' | 'dark', scale = 1): THREE.Group {
-  const g = new THREE.Group();
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.06 * scale, 0.09 * scale, 0.42 * scale, 6),
-    new THREE.MeshStandardMaterial({ color: 0x4a3320, roughness: 0.9 })
-  );
-  trunk.position.y = 0.21 * scale;
-  trunk.castShadow = true;
-  g.add(trunk);
-
-  const foliageColor =
-    variant === 'autumn' ? 0x9e6b28 : variant === 'dark' ? 0x1d3b26 : 0x2f5e35;
-  const foliageMat = new THREE.MeshStandardMaterial({ color: foliageColor, roughness: 0.85 });
-
-  if (variant === 'autumn') {
-    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32 * scale, 0), foliageMat);
-    crown.position.y = 0.56 * scale;
-    crown.castShadow = true;
-    g.add(crown);
-  } else {
-    const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.34 * scale, 0.55 * scale, 7), foliageMat);
-    c1.position.y = 0.54 * scale;
-    c1.castShadow = true;
-    const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.25 * scale, 0.45 * scale, 7), foliageMat);
-    c2.position.y = 0.82 * scale;
-    c2.castShadow = true;
-    g.add(c1, c2);
-  }
-  g.userData.swayOffset = Math.random() * Math.PI * 2;
-  return g;
-}
-
-/** Build a weathered stone rock */
-function createRock3D(scale = 1): THREE.Mesh {
-  const m = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(0.22 * scale, 0),
-    new THREE.MeshStandardMaterial({ color: 0x6e6a62, roughness: 0.95 })
-  );
-  m.scale.set(1.2, 0.65, 1.0);
-  m.position.y = 0.1 * scale;
-  m.castShadow = true;
-  m.receiveShadow = true;
-  return m;
-}
-
-/** Build ancient Arnor ruin pillar / broken arch */
-function createRuinPillar3D(height = 0.85): THREE.Group {
-  const g = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x7d7668, roughness: 0.92 });
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.32), stoneMat);
-  base.position.y = 0.07;
-  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, height, 8), stoneMat);
-  col.position.y = 0.14 + height / 2;
-  col.castShadow = true;
-  g.add(base, col);
-  return g;
-}
-
-/** Populate specific 3D diorama props for tiles 100A, 100B, 101A, 101B */
-function addTileScenery3D(
-  tileGroup: THREE.Group,
-  key: string,
-  swayList: THREE.Object3D[],
-  waterList: THREE.Mesh[],
-  lightList: THREE.PointLight[]
-) {
-  if (key === '100A') {
-    // Sentier de l'Eriador: trees along borders + autumn bush + rocks
-    const trees: Array<[number, number, 'pine' | 'autumn', number]> = [
-      [-1.55, -0.55, 'pine', 1.05],
-      [-1.2, 0.72, 'autumn', 0.95],
-      [0.35, -1.05, 'pine', 1.1],
-      [1.35, -0.45, 'autumn', 1.0],
-      [1.55, 0.55, 'pine', 0.9],
-      [-0.45, 1.05, 'pine', 0.85],
-    ];
-    for (const [tx, tz, v, s] of trees) {
-      const tr = createTree3D(v, s);
-      tr.position.set(tx, 0.14, tz);
-      tileGroup.add(tr);
-      swayList.push(tr);
-    }
-    const r1 = createRock3D(0.9);
-    r1.position.set(0.8, 0.14, 0.65);
-    tileGroup.add(r1);
-  } else if (key === '100B') {
-    // Clairière Sombre: dense dark pines + mossy boulders
-    const trees: Array<[number, number, number]> = [
-      [-1.0, -0.8, 1.15],
-      [0.95, -0.9, 1.05],
-      [-1.1, 0.65, 1.0],
-      [1.05, 0.75, 1.1],
-      [0.0, -1.35, 0.95],
-    ];
-    for (const [tx, tz, s] of trees) {
-      const tr = createTree3D('dark', s);
-      tr.position.set(tx, 0.14, tz);
-      tileGroup.add(tr);
-      swayList.push(tr);
-    }
-    const r1 = createRock3D(1.1);
-    r1.position.set(-0.25, 0.14, 0.75);
-    tileGroup.add(r1);
-  } else if (key === '101A') {
-    // Gué du Ruisseau: shimmering animated stream + stepping stones + pines
-    const water = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.15, 2.55),
-      new THREE.MeshStandardMaterial({
-        color: 0x2d8bb8,
-        emissive: 0x0d364d,
-        emissiveIntensity: 0.45,
-        roughness: 0.2,
-        metalness: 0.35,
-        transparent: true,
-        opacity: 0.72,
-      })
-    );
-    water.rotation.x = -Math.PI / 2;
-    water.rotation.z = 0.45;
-    water.position.set(0.1, 0.16, 0);
-    tileGroup.add(water);
-    waterList.push(water);
-
-    for (const [sx, sz] of [[-0.2, -0.25], [0.15, 0.1], [0.45, 0.35]]) {
-      const st = createRock3D(0.65);
-      st.position.set(sx, 0.15, sz);
-      tileGroup.add(st);
-    }
-    for (const [tx, tz] of [[-1.15, -0.5], [-0.95, 0.85], [1.15, -0.65], [1.0, 0.7]]) {
-      const tr = createTree3D('pine', 0.95);
-      tr.position.set(tx, 0.14, tz);
-      tileGroup.add(tr);
-      swayList.push(tr);
-    }
-  } else if (key === '101B') {
-    // Ruines d'Arnor: stone pillars, broken arch, flickering brazier light
-    const p1 = createRuinPillar3D(1.0);
-    p1.position.set(-0.75, 0.14, -0.8);
-    const p2 = createRuinPillar3D(0.65);
-    p2.position.set(0.82, 0.14, -0.55);
-    const p3 = createRuinPillar3D(0.85);
-    p3.position.set(-0.6, 0.14, 0.95);
-    tileGroup.add(p1, p2, p3);
-
-    // Broken lintel beam
-    const lintel = new THREE.Mesh(
-      new THREE.BoxGeometry(0.9, 0.14, 0.24),
-      new THREE.MeshStandardMaterial({ color: 0x736c5e, roughness: 0.95 })
-    );
-    lintel.position.set(-0.4, 0.24, -0.8);
-    lintel.rotation.z = -0.35;
-    lintel.castShadow = true;
-    tileGroup.add(lintel);
-
-    // Warm flickering ember brazier
-    const ember = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 10, 10),
-      new THREE.MeshBasicMaterial({ color: 0xff8c2b })
-    );
-    ember.position.set(0.55, 0.28, 0.55);
-    tileGroup.add(ember);
-
-    const torchLight = new THREE.PointLight(0xff8c33, 1.8, 4.5);
-    torchLight.position.set(0.55, 0.65, 0.55);
-    tileGroup.add(torchLight);
-    lightList.push(torchLight);
-
-    const tr = createTree3D('dark', 0.9);
-    tr.position.set(0.95, 0.14, 0.85);
-    tileGroup.add(tr);
-    swayList.push(tr);
-  }
-}
-
-/** Build detailed 3D Gandalf miniature (or stylized hero miniature) */
+/** Build detailed 3D Gandalf miniature (or stylized hero miniature; ready for .glb override later) */
 function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   const group = new THREE.Group();
   const isGandalf =
     token.templateId.toLowerCase().includes('gandalf') ||
     token.label.toLowerCase().includes('gandalf');
 
-  // Gilded tabletop miniature base
   const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.42, 0.48, 0.12, 24),
+    new THREE.CylinderGeometry(0.4, 0.46, 0.12, 24),
     new THREE.MeshStandardMaterial({ color: 0x262118, roughness: 0.6, metalness: 0.35 })
   );
   base.position.y = 0.06;
@@ -219,9 +119,8 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   base.receiveShadow = true;
   group.add(base);
 
-  // Selection ring around base
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.49, 0.6, 32),
+    new THREE.RingGeometry(0.47, 0.58, 32),
     new THREE.MeshBasicMaterial({
       color: 0xf5b942,
       side: THREE.DoubleSide,
@@ -234,150 +133,141 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   ring.name = 'selectionRing';
   group.add(ring);
 
-  // Animated body sub-group (for walking bounce & sway!)
   const body = new THREE.Group();
   body.name = 'animBody';
   group.add(body);
 
   if (isGandalf) {
-    // Flowing grey wizard robe
     const robeMat = new THREE.MeshStandardMaterial({ color: 0x6f7782, roughness: 0.85 });
     const cloakMat = new THREE.MeshStandardMaterial({ color: 0x4f5661, roughness: 0.9 });
 
-    const robe = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.95, 12), robeMat);
-    robe.position.y = 0.56;
+    const robe = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.92, 12), robeMat);
+    robe.position.y = 0.54;
     robe.castShadow = true;
     body.add(robe);
 
-    const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), cloakMat);
+    const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), cloakMat);
     shoulders.scale.set(1.1, 0.65, 0.9);
-    shoulders.position.y = 0.92;
+    shoulders.position.y = 0.88;
     shoulders.castShadow = true;
     body.add(shoulders);
 
-    // Head
     const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.15, 14, 12),
+      new THREE.SphereGeometry(0.14, 14, 12),
       new THREE.MeshStandardMaterial({ color: 0xe6c4a3, roughness: 0.7 })
     );
-    head.position.y = 1.14;
+    head.position.y = 1.1;
     head.castShadow = true;
     body.add(head);
 
-    // Long white beard!
     const beard = new THREE.Mesh(
-      new THREE.ConeGeometry(0.13, 0.42, 8),
+      new THREE.ConeGeometry(0.12, 0.4, 8),
       new THREE.MeshStandardMaterial({ color: 0xf0f0ec, roughness: 0.8 })
     );
     beard.rotation.x = Math.PI;
-    beard.position.set(0, 0.94, 0.12);
+    beard.position.set(0, 0.9, 0.11);
     body.add(beard);
 
-    // Iconic pointed Gandalf wizard hat!
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.04, 18), cloakMat);
-    brim.position.y = 1.24;
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.04, 18), cloakMat);
+    brim.position.y = 1.2;
     brim.rotation.x = -0.08;
     brim.castShadow = true;
     body.add(brim);
 
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.56, 12), cloakMat);
-    spire.position.set(0, 1.51, -0.04);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.54, 12), cloakMat);
+    spire.position.set(0, 1.46, -0.04);
     spire.rotation.x = -0.18;
     spire.castShadow = true;
     body.add(spire);
 
-    // Wizard Staff + Glowing Crystal Orb!
     const staffGroup = new THREE.Group();
     staffGroup.name = 'wizardStaff';
-    staffGroup.position.set(0.32, 0.12, 0.12);
+    staffGroup.position.set(0.3, 0.12, 0.12);
 
     const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.03, 0.038, 1.45, 8),
+      new THREE.CylinderGeometry(0.028, 0.036, 1.4, 8),
       new THREE.MeshStandardMaterial({ color: 0x5c3e21, roughness: 0.9 })
     );
-    pole.position.y = 0.72;
+    pole.position.y = 0.7;
     pole.castShadow = true;
     staffGroup.add(pole);
 
     const crystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.11, 0),
+      new THREE.OctahedronGeometry(0.1, 0),
       new THREE.MeshBasicMaterial({ color: 0x9be7ff })
     );
-    crystal.position.y = 1.5;
+    crystal.position.y = 1.44;
     crystal.name = 'staffCrystal';
     staffGroup.add(crystal);
 
-    const staffLight = new THREE.PointLight(0x7dd8ff, 2.2, 5.5);
-    staffLight.position.y = 1.55;
+    const staffLight = new THREE.PointLight(0x7dd8ff, 2.0, 5.2);
+    staffLight.position.y = 1.5;
     staffGroup.add(staffLight);
 
     body.add(staffGroup);
   } else {
-    // Stylized colored 3D Hero miniature
     const heroColor = new THREE.Color(token.color || '#3e7a52');
     const cloak = new THREE.Mesh(
-      new THREE.ConeGeometry(0.28, 0.85, 12),
+      new THREE.ConeGeometry(0.26, 0.82, 12),
       new THREE.MeshStandardMaterial({ color: heroColor, roughness: 0.8 })
     );
-    cloak.position.y = 0.52;
+    cloak.position.y = 0.5;
     cloak.castShadow = true;
     body.add(cloak);
 
     const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.15, 14, 12),
+      new THREE.SphereGeometry(0.14, 14, 12),
       new THREE.MeshStandardMaterial({ color: 0xe8c7a7, roughness: 0.7 })
     );
-    head.position.y = 1.06;
+    head.position.y = 1.02;
     head.castShadow = true;
     body.add(head);
 
     const crown = new THREE.Mesh(
-      new THREE.TorusGeometry(0.14, 0.025, 8, 16),
+      new THREE.TorusGeometry(0.13, 0.024, 8, 16),
       new THREE.MeshStandardMaterial({ color: 0xd9b152, metalness: 0.7, roughness: 0.3 })
     );
     crown.rotation.x = Math.PI / 2;
-    crown.position.y = 1.16;
+    crown.position.y = 1.12;
     body.add(crown);
   }
 
   return group;
 }
 
-/** Build 3D Enemy or Interaction/Terrain token */
 function createOtherToken3D(token: PlacedToken): THREE.Group {
   const g = new THREE.Group();
   const color = new THREE.Color(token.color || '#a83c32');
 
   if (token.category === 'enemy') {
     const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.4, 0.45, 0.12, 16),
+      new THREE.CylinderGeometry(0.38, 0.43, 0.12, 16),
       new THREE.MeshStandardMaterial({ color: 0x3b1515, roughness: 0.6 })
     );
     base.position.y = 0.06;
     g.add(base);
 
     const body = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.32, 0),
+      new THREE.OctahedronGeometry(0.3, 0),
       new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.2 })
     );
-    body.position.y = 0.52;
+    body.position.y = 0.5;
     body.scale.set(1, 1.35, 1);
     body.castShadow = true;
     g.add(body);
 
     if (token.elite) {
       const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(0.32, 0.04, 8, 18),
+        new THREE.TorusGeometry(0.3, 0.04, 8, 18),
         new THREE.MeshBasicMaterial({ color: 0xf5c542 })
       );
       halo.rotation.x = Math.PI / 2;
-      halo.position.y = 1.05;
+      halo.position.y = 1.0;
       g.add(halo);
     }
   } else {
-    // Floating glowing token gem (Exploration / Search / Threat / Terrain)
     const gem = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.26, 0.26, 0.08, 20),
+      new THREE.CylinderGeometry(0.24, 0.24, 0.08, 20),
       new THREE.MeshStandardMaterial({
         color,
         emissive: color,
@@ -385,9 +275,8 @@ function createOtherToken3D(token: PlacedToken): THREE.Group {
         roughness: 0.3,
       })
     );
-    gem.position.y = 0.34;
+    gem.position.y = 0.42;
     gem.castShadow = true;
-    gem.userData.floatBaseY = 0.34;
     g.add(gem);
   }
   return g;
@@ -418,13 +307,12 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 600;
 
-    // Scene & Atmosphere
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0c110d);
-    scene.fog = new THREE.FogExp2(0x0c110d, 0.028);
+    scene.background = new THREE.Color(0x0b100c);
+    scene.fog = new THREE.FogExp2(0x0b100c, 0.022);
 
-    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 120);
-    camera.position.set(4, 11, 12);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 140);
+    camera.position.set(4, 10, 11);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -433,24 +321,25 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.12;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
-    controls.maxPolarAngle = Math.PI / 2.25;
-    controls.minDistance = 4;
-    controls.maxDistance = 35;
+    controls.maxPolarAngle = Math.PI / 2.2;
+    controls.minDistance = 3.5;
+    controls.maxDistance = 36;
     controlsRef.current = controls;
 
-    // Lighting (Warm Middle-earth sun + cool sky fill)
-    const hemiLight = new THREE.HemisphereLight(0xd9e8ff, 0x262015, 0.85);
+    // Warm Golden Middle-earth Sun + Sky Hemisphere
+    const hemiLight = new THREE.HemisphereLight(0xdfeeff, 0x262015, 0.78);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xffe5b4, 1.5);
-    dirLight.position.set(10, 18, 10);
+    // Low raking sun angle accentuates the sculpted 3D relief & normal maps!
+    const dirLight = new THREE.DirectionalLight(0xffe4b3, 1.85);
+    dirLight.position.set(12, 13, 9);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(2048, 2048);
     dirLight.shadow.camera.near = 2;
@@ -460,23 +349,22 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     dirLight.shadow.camera.right = d;
     dirLight.shadow.camera.top = d;
     dirLight.shadow.camera.bottom = -d;
+    dirLight.shadow.bias = -0.0005;
     scene.add(dirLight);
 
-    // Subtle tabletop plane to receive shadows
+    // Subtle dark tabletop plane beneath the tiles
     const tablePlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(120, 120),
-      new THREE.MeshStandardMaterial({ color: 0x0f1410, roughness: 0.95 })
+      new THREE.PlaneGeometry(140, 140),
+      new THREE.MeshStandardMaterial({ color: 0x0e130f, roughness: 0.96 })
     );
     tablePlane.rotation.x = -Math.PI / 2;
-    tablePlane.position.y = -0.02;
+    tablePlane.position.y = -0.22;
     tablePlane.receiveShadow = true;
     scene.add(tablePlane);
 
-    // Build 3D Tiles
     const textureLoader = new THREE.TextureLoader();
-    const swayObjects: THREE.Object3D[] = [];
-    const waterMeshes: THREE.Mesh[] = [];
-    const flickerLights: THREE.PointLight[] = [];
+    const waterShaderMaterials: THREE.ShaderMaterial[] = [];
+    const mistObjects: THREE.Object3D[] = [];
     const clickableTileMeshes: THREE.Object3D[] = [];
     const heroGroups = new Map<string, THREE.Group>();
     const floatTokens: THREE.Object3D[] = [];
@@ -502,7 +390,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       const asset = BUILTIN_TILE_ASSETS[key];
       const planeW = w * SCALE;
       const planeH = h * SCALE;
-
       const isFog = tile.explored === false;
 
       if (asset) {
@@ -510,31 +397,82 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = 8;
 
-        // Top textured surface
-        const topMat = new THREE.MeshStandardMaterial({
-          map: tex,
-          transparent: true,
-          alphaTest: 0.35,
-          roughness: 0.85,
-          color: isFog ? new THREE.Color(0x45454a) : new THREE.Color(0xffffff),
-        });
-        const topMesh = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), topMat);
-        topMesh.rotation.x = -Math.PI / 2;
-        topMesh.position.y = 0.14;
-        topMesh.receiveShadow = true;
-        topMesh.userData.isTileSurface = true;
-        tileGroup.add(topMesh);
-        clickableTileMeshes.push(topMesh);
+        const has3DMaps = TILES_WITH_3D_MAPS.has(key);
 
-        // Subtle 3D thickness under-slab (gives tactile physical cardboard depth!)
+        if (has3DMaps) {
+          const heightTex = textureLoader.load(`./assets/tiles_3d/${key}_height.png`);
+          const normalTex = textureLoader.load(`./assets/tiles_3d/${key}_normal.png`);
+          const waterTex = textureLoader.load(`./assets/tiles_3d/${key}_water.png`);
+
+          // High-resolution displaced 3D terrain mesh matching EVERY tree, cliff, path & carved riverbed!
+          const terrainGeo = new THREE.PlaneGeometry(planeW, planeH, 144, 144);
+          const terrainMat = new THREE.MeshStandardMaterial({
+            map: tex,
+            displacementMap: heightTex,
+            displacementScale: 0.62,
+            displacementBias: -0.22, // Flat outer border (0.36) sits at y ≈ 0.0; rivers sink to -0.18; trees rise to +0.38!
+            normalMap: normalTex,
+            normalScale: new THREE.Vector2(1.45, 1.45),
+            transparent: true,
+            alphaTest: 0.38,
+            roughness: 0.88,
+            metalness: 0.04,
+            color: isFog ? new THREE.Color(0x42444a) : new THREE.Color(0xffffff),
+          });
+          const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+          terrainMesh.rotation.x = -Math.PI / 2;
+          terrainMesh.position.y = 0.08;
+          terrainMesh.castShadow = true;
+          terrainMesh.receiveShadow = true;
+          terrainMesh.userData.isTileSurface = true;
+          tileGroup.add(terrainMesh);
+          clickableTileMeshes.push(terrainMesh);
+
+          // Realistic animated GLSL Water Shader nestled inside the carved riverbeds & forest ponds!
+          const waterMat = new THREE.ShaderMaterial({
+            vertexShader: WATER_VERTEX_SHADER,
+            fragmentShader: WATER_FRAGMENT_SHADER,
+            transparent: true,
+            depthWrite: false,
+            uniforms: {
+              uWaterMask: { value: waterTex },
+              uTime: { value: 0 },
+              uFogged: { value: isFog ? 1.0 : 0.0 },
+            },
+          });
+          const waterGeo = new THREE.PlaneGeometry(planeW, planeH, 48, 48);
+          const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+          waterMesh.rotation.x = -Math.PI / 2;
+          waterMesh.position.y = 0.015; // Sits naturally inside the carved riverbed!
+          tileGroup.add(waterMesh);
+          waterShaderMaterials.push(waterMat);
+        } else {
+          // Standard 3D textured hex tile for other tiles not yet relief-mapped
+          const topMat = new THREE.MeshStandardMaterial({
+            map: tex,
+            transparent: true,
+            alphaTest: 0.35,
+            roughness: 0.86,
+            color: isFog ? new THREE.Color(0x42444a) : new THREE.Color(0xffffff),
+          });
+          const topMesh = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), topMat);
+          topMesh.rotation.x = -Math.PI / 2;
+          topMesh.position.y = 0.08;
+          topMesh.receiveShadow = true;
+          topMesh.userData.isTileSurface = true;
+          tileGroup.add(topMesh);
+          clickableTileMeshes.push(topMesh);
+        }
+
+        // Solid tactile cardboard/stone thickness slab underneath the tile
         const underMat = new THREE.MeshStandardMaterial({
           map: tex,
           transparent: true,
           alphaTest: 0.35,
-          color: 0x262119,
+          color: 0x241f18,
           roughness: 0.95,
         });
-        for (const dy of [0.09, 0.04]) {
+        for (const dy of [-0.04, -0.10, -0.16]) {
           const slab = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), underMat);
           slab.rotation.x = -Math.PI / 2;
           slab.position.y = dy;
@@ -543,30 +481,26 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         }
       }
 
-      // Add rich 3D scenery for 100A, 100B, 101A, 101B when explored!
-      if (!isFog) {
-        addTileScenery3D(tileGroup, key, swayObjects, waterMeshes, flickerLights);
-      } else {
-        // Fog mist puffs above unexplored tile
+      if (isFog) {
         for (let i = 0; i < 4; i++) {
           const mist = new THREE.Mesh(
-            new THREE.SphereGeometry(0.55 + Math.random() * 0.35, 10, 8),
-            new THREE.MeshBasicMaterial({ color: 0x22272c, transparent: true, opacity: 0.28 })
+            new THREE.SphereGeometry(0.55 + Math.random() * 0.3, 10, 8),
+            new THREE.MeshBasicMaterial({ color: 0x1e242b, transparent: true, opacity: 0.28 })
           );
-          mist.scale.set(1.6, 0.35, 1.6);
-          mist.position.set((Math.random() - 0.5) * 2.2, 0.42, (Math.random() - 0.5) * 1.8);
+          mist.scale.set(1.6, 0.32, 1.6);
+          mist.position.set((Math.random() - 0.5) * 2.2, 0.45, (Math.random() - 0.5) * 1.8);
+          mist.userData.swayOffset = Math.random() * Math.PI * 2;
           tileGroup.add(mist);
-          swayObjects.push(mist);
+          mistObjects.push(mist);
         }
       }
     }
 
-    // Center camera on the placed tiles
     if (tileCount > 0) {
       const cx = sumX / tileCount;
       const cz = sumZ / tileCount;
-      controls.target.set(cx, 0.2, cz);
-      camera.position.set(cx + 3.5, 9.5, cz + 10.5);
+      controls.target.set(cx, 0.1, cz);
+      camera.position.set(cx + 3.2, 8.2, cz + 9.2);
       controls.update();
     }
 
@@ -589,7 +523,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       }
     }
 
-    // Auto-select Gandalf (or first hero) so user can click a tile immediately to walk!
     const firstHero =
       layer.tokens.find((t) => t.category === 'hero' && t.label.toLowerCase().includes('gandalf')) ||
       layer.tokens.find((t) => t.category === 'hero');
@@ -608,12 +541,10 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       target2D: { x: number; y: number };
     } | null = null;
 
-    // Sparkle footstep particles
     const sparkles: Array<{ mesh: THREE.Mesh; life: number }> = [];
-    const sparkleGeo = new THREE.SphereGeometry(0.055, 6, 6);
+    const sparkleGeo = new THREE.SphereGeometry(0.05, 6, 6);
     const sparkleMat = new THREE.MeshBasicMaterial({ color: 0xfde08d, transparent: true, opacity: 0.9 });
 
-    // Raycasting for clicking Heroes & Tile destinations
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
@@ -624,7 +555,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
 
     const onPointerUp = (e: PointerEvent) => {
       if (e.button !== 0) return;
-      // Ignore orbit drags
       if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6) return;
 
       const rect = renderer.domElement.getBoundingClientRect();
@@ -632,7 +562,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
 
-      // 1. Check if user clicked a Hero miniature
       const heroMeshes = Array.from(heroGroups.values());
       const heroHits = raycaster.intersectObjects(heroMeshes, true);
       if (heroHits.length > 0) {
@@ -644,7 +573,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         }
       }
 
-      // 2. Check if user clicked on a 3D Tile surface -> walk selected hero there!
       const selUid = selectedHeroRef.current;
       if (!selUid) return;
       const heroGroup = heroGroups.get(selUid);
@@ -654,7 +582,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       if (tileHits.length > 0) {
         const hitPt = tileHits[0].point;
         const start = heroGroup.position.clone();
-        const end = new THREE.Vector3(hitPt.x, 0.14, hitPt.z);
+        const end = new THREE.Vector3(hitPt.x, Math.max(0.12, hitPt.y), hitPt.z);
         const dist = start.distanceTo(end);
         if (dist < 0.15) return;
 
@@ -674,7 +602,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-    // Resize observer
     const onResize = () => {
       if (!container) return;
       const nw = container.clientWidth;
@@ -686,7 +613,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     const resizeObs = new ResizeObserver(onResize);
     resizeObs.observe(container);
 
-    // Animation Loop
     const clock = new THREE.Clock();
     let rafId = 0;
 
@@ -695,21 +621,15 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       const dt = Math.min(0.05, clock.getDelta());
       const elapsed = clock.getElapsedTime();
 
-      // Gentle breeze on trees & mist
-      for (const obj of swayObjects) {
-        const off = obj.userData.swayOffset || 0;
-        obj.rotation.z = Math.sin(elapsed * 1.4 + off) * 0.035;
+      // Update real-time animated water shaders!
+      for (const wm of waterShaderMaterials) {
+        wm.uniforms.uTime.value = elapsed;
       }
 
-      // Shimmering water
-      for (const wMesh of waterMeshes) {
-        const mat = wMesh.material as THREE.MeshStandardMaterial;
-        mat.emissiveIntensity = 0.35 + Math.sin(elapsed * 2.6) * 0.15;
-      }
-
-      // Flickering ruin brazier
-      for (const l of flickerLights) {
-        l.intensity = 1.6 + Math.sin(elapsed * 9.0) * 0.35 + Math.cos(elapsed * 14.0) * 0.2;
+      // Gently drifting fog mist
+      for (const m of mistObjects) {
+        const off = m.userData.swayOffset || 0;
+        m.position.y = 0.45 + Math.sin(elapsed * 1.1 + off) * 0.05;
       }
 
       // Floating interaction tokens
@@ -718,7 +638,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         ft.rotation.y += dt * 0.8;
       }
 
-      // Update Hero selection rings & idle staff crystal pulse
+      // Hero selection rings & staff crystal
       heroGroups.forEach((hg, uid) => {
         const ring = hg.getObjectByName('selectionRing') as THREE.Mesh | undefined;
         if (ring) {
@@ -734,40 +654,34 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         }
       });
 
-      // Active Hero Walking Animation!
+      // Active Hero Walking Animation
       if (activeWalk) {
         activeWalk.progress += dt / activeWalk.duration;
         const t = Math.min(1, activeWalk.progress);
         const smoothT = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
         activeWalk.group.position.lerpVectors(activeWalk.start, activeWalk.end, smoothT);
-
-        // Smoothly face walking direction
         const angle = Math.atan2(
           activeWalk.end.x - activeWalk.start.x,
           activeWalk.end.z - activeWalk.start.z
         );
         activeWalk.group.rotation.y = angle;
 
-        // Animated walking stride bounce & staff swing
         const animBody = activeWalk.group.getObjectByName('animBody');
         if (animBody) {
           const stride = Math.sin(elapsed * 14);
-          animBody.position.y = Math.abs(stride) * 0.14;
-          animBody.rotation.z = stride * 0.08;
+          animBody.position.y = Math.abs(stride) * 0.13;
+          animBody.rotation.z = stride * 0.07;
         }
         const staff = activeWalk.group.getObjectByName('wizardStaff');
-        if (staff) {
-          staff.rotation.x = Math.sin(elapsed * 14) * 0.22;
-        }
+        if (staff) staff.rotation.x = Math.sin(elapsed * 14) * 0.22;
 
-        // Spawn golden footstep sparkle
         if (Math.random() < 0.35) {
           const sp = new THREE.Mesh(sparkleGeo, sparkleMat.clone());
           sp.position.set(
-            activeWalk.group.position.x + (Math.random() - 0.5) * 0.25,
+            activeWalk.group.position.x + (Math.random() - 0.5) * 0.22,
             0.22,
-            activeWalk.group.position.z + (Math.random() - 0.5) * 0.25
+            activeWalk.group.position.z + (Math.random() - 0.5) * 0.22
           );
           scene.add(sp);
           sparkles.push({ mesh: sp, life: 1.0 });
@@ -786,7 +700,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         }
       }
 
-      // Fade sparkles
       for (let i = sparkles.length - 1; i >= 0; i--) {
         sparkles[i].life -= dt * 1.4;
         sparkles[i].mesh.position.y += dt * 0.25;
@@ -816,12 +729,12 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
   const handleResetCamera = () => {
     if (!cameraRef.current || !controlsRef.current) return;
     const t = controlsRef.current.target;
-    cameraRef.current.position.set(t.x + 3.5, 9.5, t.z + 10.5);
+    cameraRef.current.position.set(t.x + 3.2, 8.2, t.z + 9.2);
     controlsRef.current.update();
   };
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#0c110d]">
+    <div className="relative w-full h-full overflow-hidden bg-[#0b100c]">
       <div ref={mountRef} className="w-full h-full" />
 
       {/* Bottom 3D Interactive HUD */}
@@ -833,7 +746,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
               <strong className="text-amber-300">{walkingStatus}</strong>
             ) : (
               <>
-                <strong>Mode 3D</strong> : cliquez un héros puis une tuile pour le faire marcher • Glisser pour tourner
+                <strong>Relief 3D + Eau animée (100/101)</strong> • Glisser pour tourner • Clic tuile pour marcher
               </>
             )}
           </span>
@@ -846,7 +759,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
               className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-600/30 hover:bg-amber-600/45 border border-amber-400/50 text-amber-100 text-xs font-semibold transition cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              Scène démo (100A/101B + Gandalf)
+              Scène démo (100A/B + 101A/B)
             </button>
           )}
           <button
