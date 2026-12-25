@@ -713,6 +713,11 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
     idLower.includes('calaminth') ||
     idLower.includes('touque') ||
     idLower.includes('took');
+  const isRenerien =
+    idLower.includes('renerien') ||
+    idLower.includes('rénëríen') ||
+    idLower.includes('rénéríen') ||
+    idLower.includes('ren');
 
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.50, 0.66, 32),
@@ -752,6 +757,15 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
       './assets/miniatures/calamente_depth.png',
       1.42,
       1.0
+    );
+    body.add(sculpted);
+  } else if (isRenerien) {
+    const sculpted = createSculptedMiniature3D(
+      './assets/miniatures/renerien_front.webp',
+      './assets/miniatures/renerien_back.webp',
+      './assets/miniatures/renerien_depth.png',
+      1.78,
+      512 / 640
     );
     body.add(sculpted);
   } else {
