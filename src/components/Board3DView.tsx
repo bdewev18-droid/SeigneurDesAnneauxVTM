@@ -610,23 +610,136 @@ function tileCenter2D(tile: PlacedTile): { x: number; y: number; w: number; h: n
   };
 }
 
+const miniatureTexLoader = new THREE.TextureLoader();
+
+/**
+ * Option 1: Sculpted Double-Sided 3D Painted Miniature on a real 3D tabletop base!
+ * Reusable for all 50+ heroes and monsters (ultra-light ~75 KB per figure, 0 quota!).
+ */
+function createSculptedMiniature3D(
+  frontUrl: string,
+  backUrl: string,
+  depthUrl: string,
+  height = 1.85,
+  aspect = 512 / 640
+): THREE.Group {
+  const g = new THREE.Group();
+
+  // 1. Real 3D Tabletop Miniature Base (black rim + cracked earth + 3D stone & grass tuft)
+  const rim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.52, 0.13, 24),
+    new THREE.MeshStandardMaterial({ color: 0x1a1918, roughness: 0.65, metalness: 0.25 })
+  );
+  rim.position.y = 0.065;
+  rim.castShadow = true;
+  rim.receiveShadow = true;
+  g.add(rim);
+
+  const earth = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.44, 0.44, 0.03, 24),
+    new THREE.MeshStandardMaterial({ color: 0x7c5c3e, roughness: 0.95 })
+  );
+  earth.position.y = 0.135;
+  earth.receiveShadow = true;
+  g.add(earth);
+
+  const rock = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.11, 0),
+    new THREE.MeshStandardMaterial({ color: 0x7f8387, roughness: 0.9, flatShading: true })
+  );
+  rock.scale.set(1.2, 0.75, 1.0);
+  rock.position.set(0.24, 0.17, 0.14);
+  rock.castShadow = true;
+  g.add(rock);
+
+  const grass = new THREE.Mesh(
+    new THREE.ConeGeometry(0.09, 0.14, 6),
+    new THREE.MeshStandardMaterial({ color: 0x7a8a2e, roughness: 0.92, flatShading: true })
+  );
+  grass.position.set(-0.24, 0.20, 0.18);
+  g.add(grass);
+
+  // 2. Sculpted Double-Sided 3D Relief Figure
+  const w = height * aspect;
+  const h = height;
+  const centerY = 0.14 + h / 2;
+
+  const frontTex = miniatureTexLoader.load(frontUrl);
+  frontTex.colorSpace = THREE.SRGBColorSpace;
+  frontTex.anisotropy = 8;
+
+  const backTex = miniatureTexLoader.load(backUrl);
+  backTex.colorSpace = THREE.SRGBColorSpace;
+  backTex.anisotropy = 8;
+
+  const depthTex = miniatureTexLoader.load(depthUrl);
+
+  // Front sculpted relief mesh (+Z displacement)
+  const frontGeo = new THREE.PlaneGeometry(w, h, 56, 72);
+  const frontMat = new THREE.MeshStandardMaterial({
+    map: frontTex,
+    displacementMap: depthTex,
+    displacementScale: 0.26,
+    transparent: true,
+    alphaTest: 0.42,
+    roughness: 0.76,
+    metalness: 0.06,
+    side: THREE.FrontSide,
+  });
+  const frontMesh = new THREE.Mesh(frontGeo, frontMat);
+  frontMesh.position.set(0, centerY, 0.015);
+  frontMesh.castShadow = true;
+  frontMesh.receiveShadow = true;
+  g.add(frontMesh);
+
+  // Back sculpted relief mesh (rotated 180° on Y, -Z displacement, mirrored depth UV!)
+  const backGeo = new THREE.PlaneGeometry(w, h, 56, 72);
+  const backDepthTex = miniatureTexLoader.load(depthUrl);
+  backDepthTex.wrapS = THREE.RepeatWrapping;
+  backDepthTex.repeat.x = -1;
+  backDepthTex.offset.x = 1;
+
+  const backMat = new THREE.MeshStandardMaterial({
+    map: backTex,
+    displacementMap: backDepthTex,
+    displacementScale: 0.26,
+    transparent: true,
+    alphaTest: 0.42,
+    roughness: 0.76,
+    metalness: 0.06,
+    side: THREE.FrontSide,
+  });
+  const backMesh = new THREE.Mesh(backGeo, backMat);
+  backMesh.rotation.y = Math.PI;
+  backMesh.position.set(0, centerY, -0.015);
+  backMesh.castShadow = true;
+  backMesh.receiveShadow = true;
+  g.add(backMesh);
+
+  // Solid dark core slice at z=0 so strict 90° side views have zero gap!
+  const coreMat = new THREE.MeshStandardMaterial({
+    map: frontTex,
+    color: 0x2a2c30,
+    transparent: true,
+    alphaTest: 0.45,
+    roughness: 0.9,
+    side: THREE.DoubleSide,
+  });
+  const coreMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), coreMat);
+  coreMesh.position.set(0, centerY, 0);
+  g.add(coreMesh);
+
+  return g;
+}
+
 function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   const group = new THREE.Group();
   const isGandalf =
     token.templateId.toLowerCase().includes('gandalf') ||
     token.label.toLowerCase().includes('gandalf');
 
-  const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.4, 0.46, 0.12, 24),
-    new THREE.MeshStandardMaterial({ color: 0x262118, roughness: 0.6, metalness: 0.35 })
-  );
-  base.position.y = 0.06;
-  base.castShadow = true;
-  base.receiveShadow = true;
-  group.add(base);
-
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.47, 0.6, 32),
+    new THREE.RingGeometry(0.50, 0.66, 32),
     new THREE.MeshBasicMaterial({
       color: 0xf5b942,
       side: THREE.DoubleSide,
@@ -644,74 +757,29 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   group.add(body);
 
   if (isGandalf) {
-    const robeMat = new THREE.MeshStandardMaterial({ color: 0x6f7782, roughness: 0.85 });
-    const cloakMat = new THREE.MeshStandardMaterial({ color: 0x4f5661, roughness: 0.9 });
-
-    const robe = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.92, 12), robeMat);
-    robe.position.y = 0.54;
-    robe.castShadow = true;
-    body.add(robe);
-
-    const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), cloakMat);
-    shoulders.scale.set(1.1, 0.65, 0.9);
-    shoulders.position.y = 0.88;
-    shoulders.castShadow = true;
-    body.add(shoulders);
-
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.14, 14, 12),
-      new THREE.MeshStandardMaterial({ color: 0xe6c4a3, roughness: 0.7 })
+    // Sculpted double-sided painted 3D miniature of Gandalf (front + back + 3D relief + real base!)
+    const sculpted = createSculptedMiniature3D(
+      './assets/miniatures/gandalf_front.webp',
+      './assets/miniatures/gandalf_back.webp',
+      './assets/miniatures/gandalf_depth.png',
+      1.88
     );
-    head.position.y = 1.1;
-    head.castShadow = true;
-    body.add(head);
+    body.add(sculpted);
 
-    const beard = new THREE.Mesh(
-      new THREE.ConeGeometry(0.12, 0.4, 8),
-      new THREE.MeshStandardMaterial({ color: 0xf0f0ec, roughness: 0.8 })
-    );
-    beard.rotation.x = Math.PI;
-    beard.position.set(0, 0.9, 0.11);
-    body.add(beard);
-
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.04, 18), cloakMat);
-    brim.position.y = 1.2;
-    brim.rotation.x = -0.08;
-    brim.castShadow = true;
-    body.add(brim);
-
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.54, 12), cloakMat);
-    spire.position.set(0, 1.46, -0.04);
-    spire.rotation.x = -0.18;
-    spire.castShadow = true;
-    body.add(spire);
-
-    const staffGroup = new THREE.Group();
-    staffGroup.name = 'wizardStaff';
-    staffGroup.position.set(0.3, 0.12, 0.12);
-
-    const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.028, 0.036, 1.4, 8),
-      new THREE.MeshStandardMaterial({ color: 0x5c3e21, roughness: 0.9 })
-    );
-    pole.position.y = 0.7;
-    pole.castShadow = true;
-    staffGroup.add(pole);
-
-    const crystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.1, 0),
-      new THREE.MeshBasicMaterial({ color: 0x9be7ff })
-    );
-    crystal.position.y = 1.44;
-    crystal.name = 'staffCrystal';
-    staffGroup.add(crystal);
-
-    const staffLight = new THREE.PointLight(0x7dd8ff, 2.0, 5.2);
-    staffLight.position.y = 1.5;
-    staffGroup.add(staffLight);
-
-    body.add(staffGroup);
+    // Subtle magical blue staff glow
+    const staffLight = new THREE.PointLight(0x9be7ff, 1.35, 4.2);
+    staffLight.position.set(-0.36, 1.75, 0.16);
+    body.add(staffLight);
   } else {
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.4, 0.46, 0.12, 24),
+      new THREE.MeshStandardMaterial({ color: 0x262118, roughness: 0.6, metalness: 0.35 })
+    );
+    base.position.y = 0.06;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    group.add(base);
+
     const heroColor = new THREE.Color(token.color || '#3e7a52');
     const cloak = new THREE.Mesh(
       new THREE.ConeGeometry(0.26, 0.82, 12),
