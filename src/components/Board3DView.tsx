@@ -465,6 +465,109 @@ function createSceneryProp3D(
     return g;
   }
 
+  if (type === 'w') {
+    // 3D Weathered Stone Ruins / Crumbled Fortress Wall Corner
+    const s = sc * 0.96;
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: baseColor,
+      roughness: 0.94,
+      flatShading: true,
+    });
+    const w1 = new THREE.Mesh(new THREE.BoxGeometry(0.76 * s, 0.36 * s, 0.16 * s), stoneMat);
+    w1.position.set(0, 0.18 * s, 0.24 * s);
+    w1.castShadow = true;
+    w1.receiveShadow = true;
+    g.add(w1);
+
+    const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.16 * s, 0.44 * s, 0.64 * s), stoneMat);
+    w2.position.set(-0.30 * s, 0.22 * s, 0);
+    w2.castShadow = true;
+    w2.receiveShadow = true;
+    g.add(w2);
+
+    // Broken battlement & fallen stone rubble
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.20 * s, 0.56 * s, 0.20 * s), stoneMat);
+    pillar.position.set(-0.30 * s, 0.28 * s, 0.24 * s);
+    pillar.castShadow = true;
+    g.add(pillar);
+
+    const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.18 * s, 0.16 * s, 0.16 * s), stoneMat);
+    merlon.position.set(0.18 * s, 0.42 * s, 0.24 * s);
+    merlon.castShadow = true;
+    g.add(merlon);
+
+    const rubble = new THREE.Mesh(ROCK_GEO, stoneMat);
+    rubble.scale.set(0.65 * s, 0.45 * s, 0.65 * s);
+    rubble.position.set(0.12 * s, 0.06 * s, -0.08 * s);
+    g.add(rubble);
+    return g;
+  }
+
+  if (type === 'b') {
+    // 3D Arched Stone Bridge crossing the river (tile 400A!)
+    const s = sc * 1.05;
+    const bridgeMat = new THREE.MeshStandardMaterial({
+      color: baseColor,
+      roughness: 0.92,
+      flatShading: true,
+    });
+    // Bridge deck slightly arched
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.15 * s, 0.12 * s, 0.46 * s), bridgeMat);
+    deck.position.y = 0.22 * s;
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    g.add(deck);
+
+    // Two stone piers resting in the riverbed
+    for (const sx of [-0.42, 0.42]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.22 * s, 0.36 * s, 0.48 * s), bridgeMat);
+      pier.position.set(sx * s, 0.04 * s, 0);
+      pier.castShadow = true;
+      g.add(pier);
+    }
+    // Left & right low stone parapets
+    for (const sz of [-0.21, 0.21]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.15 * s, 0.15 * s, 0.06 * s), bridgeMat);
+      rail.position.set(0, 0.34 * s, sz * s);
+      rail.castShadow = true;
+      g.add(rail);
+    }
+    return g;
+  }
+
+  if (type === 'c') {
+    // 3D Glowing Cavern Crystals / Dragon Hoard / Molten Brazier
+    const s = sc * 0.95;
+    const crystalMat = new THREE.MeshStandardMaterial({
+      color: baseColor,
+      emissive: baseColor,
+      emissiveIntensity: isFog ? 0.15 : 0.75,
+      roughness: 0.25,
+      metalness: 0.35,
+      flatShading: true,
+    });
+    const shards: Array<[number, number, number, number, number]> = [
+      [0, 0.26, 0, 0.14, 0.54],
+      [0.14, 0.18, 0.08, 0.10, 0.36],
+      [-0.13, 0.20, -0.07, 0.11, 0.40],
+      [0.05, 0.14, -0.14, 0.09, 0.28],
+    ];
+    for (let i = 0; i < shards.length; i++) {
+      const [sx, sy, sz, rad, h] = shards[i];
+      const shard = new THREE.Mesh(new THREE.ConeGeometry(rad * s, h * s, 5), crystalMat);
+      shard.position.set(sx * s, sy * s, sz * s);
+      shard.rotation.set((i - 1.5) * 0.14, i * 1.2, (1.5 - i) * 0.12);
+      shard.castShadow = true;
+      g.add(shard);
+    }
+    if (!isFog) {
+      const glow = new THREE.PointLight(baseColor, 1.35, 3.4);
+      glow.position.y = 0.48 * s;
+      g.add(glow);
+    }
+    return g;
+  }
+
   if (type === 'r') {
     const rock = new THREE.Mesh(ROCK_GEO, mat);
     rock.scale.set(sc * 0.95, sc * 0.72, sc * 0.85);
