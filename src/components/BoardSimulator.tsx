@@ -24,6 +24,7 @@ import {
   Minus,
   Eye,
   EyeOff,
+  Box,
 } from 'lucide-react';
 import {
   CustomTileAsset,
@@ -42,6 +43,7 @@ import {
   computeMagneticEdgeSnap,
   getTileWorldDimensions,
 } from '../lib/hexSnap';
+import { Board3DView } from './Board3DView';
 import { ENEMY_CATALOG, INTERACTION_TOKENS, TERRAIN_TOKENS } from '../data/tokens';
 import { EXPANSIONS } from '../data/expansions';
 import { uid } from '../lib/gameFactory';
@@ -87,6 +89,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const [dragState, setDragState] = useState<DragState>(null);
   const [isDropHover, setIsDropHover] = useState(false);
   const [activeSnapSeam, setActiveSnapSeam] = useState<{ x: number; y: number; angleDeg: number } | null>(null);
+  const [is3D, setIs3D] = useState(false);
 
   const [customAssets, setCustomAssets] = useState<Record<string, CustomTileAsset>>({});
   const [manualScanKey, setManualScanKey] = useState('100A');
@@ -477,6 +480,69 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         conditions: list.includes(cond) ? list.filter((c) => c !== cond) : [...list, cond],
       };
     });
+  };
+
+  const handleLoad3DDemoScene = () => {
+    const t100A: PlacedTile = {
+      uid: uid(),
+      code: '100',
+      side: 'A',
+      gridX: 0,
+      gridY: 0,
+      rotation: 0,
+      explored: true,
+      locked: false,
+    };
+    const t101B: PlacedTile = {
+      uid: uid(),
+      code: '101',
+      side: 'B',
+      gridX: 1.52,
+      gridY: 0.44,
+      rotation: 0,
+      explored: true,
+      locked: false,
+    };
+    const t101A: PlacedTile = {
+      uid: uid(),
+      code: '101',
+      side: 'A',
+      gridX: -0.62,
+      gridY: 1.45,
+      rotation: 0,
+      explored: true,
+      locked: false,
+    };
+    const gandalfTok: PlacedToken = {
+      uid: uid(),
+      category: 'hero',
+      templateId: 'gandalf',
+      label: 'Gandalf',
+      x: 150,
+      y: 110,
+      color: '#8e99a6',
+    };
+    const exploreTok: PlacedToken = {
+      uid: uid(),
+      category: 'interaction',
+      templateId: 'explore',
+      label: 'Exploration',
+      x: 340,
+      y: 210,
+      color: '#d4a64a',
+      icon: '🧭',
+    };
+    onUpdateSession((s) => ({
+      ...s,
+      board: {
+        ...s.board,
+        activeMap: 'journey',
+        journey: {
+          tiles: [t100A, t101B, t101A],
+          tokens: [gandalfTok, exploreTok],
+        },
+      },
+    }));
   };
 
   return (
@@ -928,6 +994,31 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 Combat ({board.battle.tiles.length})
               </button>
             </div>
+            {/* Switch 2D Flat <-> 3D Living Diorama */}
+            <div className="flex items-center bg-stone-950/90 border border-amber-500/35 rounded-xl p-1 shadow-lg">
+              <button
+                onClick={() => setIs3D(false)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  !is3D
+                    ? 'bg-amber-600/35 text-amber-100 border border-amber-400/50'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                2D
+              </button>
+              <button
+                onClick={() => setIs3D(true)}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  is3D
+                    ? 'bg-emerald-600/35 text-emerald-100 border border-emerald-400/50'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
+                title="Passer en vue 3D animée"
+              >
+                <Box className="w-3.5 h-3.5" />
+                3D
+              </button>
+            </div>
           </div>
 
           {/* Right Toolbar: Grid / Snap / Lock / Zoom */}
@@ -996,7 +1087,18 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
           </div>
         </div>
 
-        {/* Interactive World Canvas */}
+        {/* 3D Living Diorama OR 2D Flat Board Canvas */}
+        {is3D ? (
+          <div className="absolute inset-0">
+            <Board3DView
+              layer={activeLayer}
+              onMoveToken={(tokenUid, x, y) =>
+                updateToken(tokenUid, (t) => ({ ...t, x, y }))
+              }
+              onLoadDemoScene={handleLoad3DDemoScene}
+            />
+          </div>
+        ) : (
         <div
           ref={canvasRef}
           onPointerDown={handleCanvasPointerDown}
@@ -1320,9 +1422,10 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             })}
           </div>
         </div>
+        )}
 
         {/* Bottom Floating Selection Inspector */}
-        {selectedTile && (
+        {!is3D && selectedTile && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 parchment-panel gold-border-glow rounded-2xl px-3.5 py-2 flex flex-wrap items-center justify-center gap-2 shadow-2xl max-w-[95%]">
             <span className="font-display font-bold text-sm text-amber-200">
               Tuile {selectedTile.code}
@@ -1414,7 +1517,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
           </div>
         )}
 
-        {selectedToken && (
+        {!is3D && selectedToken && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 parchment-panel gold-border-glow rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-center gap-2.5 shadow-2xl max-w-[92%]">
             <span className="font-display font-bold text-sm text-amber-200">{selectedToken.label}</span>
 
