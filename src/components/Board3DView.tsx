@@ -644,10 +644,10 @@ function createSculptedMiniature3D(
   earth.receiveShadow = true;
   g.add(earth);
 
-  // 2. Watertight Welded Double-Sided 3D Relief Figure standing directly on top of the 3D base!
+  // 2. Watertight Welded Double-Sided 3D Relief Figure — plumper 3D volume, feet resting right on top of the base!
   const w = height * aspect;
   const h = height;
-  const centerY = 0.12 + h / 2;
+  const centerY = 0.145 + h / 2;
 
   const frontTex = miniatureTexLoader.load(frontUrl);
   frontTex.colorSpace = THREE.SRGBColorSpace;
@@ -663,7 +663,7 @@ function createSculptedMiniature3D(
   const frontMat = new THREE.MeshStandardMaterial({
     map: frontTex,
     displacementMap: depthTex,
-    displacementScale: 0.20,
+    displacementScale: 0.34,
     displacementBias: 0.0,
     transparent: true,
     alphaTest: 0.45,
@@ -686,7 +686,7 @@ function createSculptedMiniature3D(
   const backMat = new THREE.MeshStandardMaterial({
     map: backTex,
     displacementMap: backDepthTex,
-    displacementScale: 0.20,
+    displacementScale: 0.34,
     displacementBias: 0.0,
     transparent: true,
     alphaTest: 0.45,
@@ -809,7 +809,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
   const [walkingStatus, setWalkingStatus] = useState<string | null>(null);
   const [isDropHover, setIsDropHover] = useState(false);
   const [showDioramaProps, setShowDioramaProps] = useState(true);
-  const [isCloseCamera, setIsCloseCamera] = useState(true);
+  const [isCloseCamera, setIsCloseCamera] = useState(false);
 
   const movingHeroRef = useRef<string | null>(null);
   movingHeroRef.current = movingHeroUid;
@@ -1075,11 +1075,11 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       const cx = sumX / tileCount;
       const cz = sumZ / tileCount;
       controls.target.set(cx, 0.25, cz);
-      camera.position.set(cx + 2.1, 5.1, cz + 6.0);
+      camera.position.set(cx + 3.6, 8.8, cz + 10.2);
       controls.update();
     } else {
       controls.target.set(2, 0.25, 2);
-      camera.position.set(4.1, 5.5, 8.0);
+      camera.position.set(5.6, 9.0, 12.2);
       controls.update();
     }
 
@@ -1465,9 +1465,9 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
   const handleResetCamera = () => {
     if (!cameraRef.current || !controlsRef.current) return;
     const t = controlsRef.current.target;
-    cameraRef.current.position.set(t.x + 2.1, 5.1, t.z + 6.0);
+    cameraRef.current.position.set(t.x + 3.6, 8.8, t.z + 10.2);
     controlsRef.current.update();
-    setIsCloseCamera(true);
+    setIsCloseCamera(false);
   };
 
   const handleToggleCameraDistance = () => {
