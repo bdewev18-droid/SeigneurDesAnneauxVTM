@@ -622,7 +622,8 @@ function createSculptedMiniature3D(
   backUrl: string,
   depthUrl: string,
   height = 1.72,
-  aspect = 512 / 640
+  aspect = 512 / 640,
+  footStyle: 'wizard' | 'hobbit' = 'wizard'
 ): THREE.Group {
   const g = new THREE.Group();
 
@@ -640,45 +641,63 @@ function createSculptedMiniature3D(
   shadowDisk.position.y = 0.02;
   g.add(shadowDisk);
 
-  // 2. Articulated 3D Wizard Legs & Pointed Medieval Shoes tucked right under the robe hem!
-  const legMat = new THREE.MeshStandardMaterial({ color: 0x35373b, roughness: 0.9 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x3f2918, roughness: 0.82 });
+  // 2. Articulated 3D Legs tucked right under the robe/skirt hem!
+  const legMat = new THREE.MeshStandardMaterial({
+    color: footStyle === 'hobbit' ? 0xd9a984 : 0x35373b,
+    roughness: 0.85,
+  });
+  const shoeMat = new THREE.MeshStandardMaterial({
+    color: footStyle === 'hobbit' ? 0xdfb18c : 0x3f2918,
+    roughness: 0.82,
+  });
   const buckleMat = new THREE.MeshStandardMaterial({ color: 0xb8964b, metalness: 0.6, roughness: 0.35 });
 
-  const makeWizardLeg = (name: string, xOff: number) => {
+  const makeLeg = (name: string, xOff: number) => {
     const hip = new THREE.Group();
     hip.name = name;
     hip.position.set(xOff, 0.28, 0);
 
-    // Lower robe/ankle tucked inside the robe hem
-    const ankle = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.20, 8), legMat);
+    const ankle = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.052, 0.20, 8), legMat);
     ankle.position.y = -0.10;
     ankle.castShadow = true;
     hip.add(ankle);
 
-    // Pointed medieval wizard shoe (heel + rounded instep + tapered pointed toe!)
-    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.14), shoeMat);
-    heel.position.set(0, -0.22, 0.02);
-    heel.castShadow = true;
-    hip.add(heel);
+    if (footStyle === 'hobbit') {
+      // Bare Hobbit foot with warm skin tone & subtle brown hair tuft on top!
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.065, 0.21), shoeMat);
+      foot.position.set(0, -0.22, 0.05);
+      foot.castShadow = true;
+      hip.add(foot);
+      const hair = new THREE.Mesh(
+        new THREE.BoxGeometry(0.10, 0.025, 0.10),
+        new THREE.MeshStandardMaterial({ color: 0x4f301b, roughness: 0.95 })
+      );
+      hair.position.set(0, -0.18, 0.04);
+      hip.add(hair);
+    } else {
+      // Pointed medieval wizard shoe (heel + rounded instep + tapered pointed toe!)
+      const heel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.14), shoeMat);
+      heel.position.set(0, -0.22, 0.02);
+      heel.castShadow = true;
+      hip.add(heel);
 
-    const toe = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.18, 8), shoeMat);
-    toe.rotation.x = Math.PI / 2 - 0.14; // classic slightly upturned wizard shoe tip!
-    toe.scale.set(1.0, 1.0, 0.72);
-    toe.position.set(0, -0.215, 0.155);
-    toe.castShadow = true;
-    hip.add(toe);
+      const toe = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.18, 8), shoeMat);
+      toe.rotation.x = Math.PI / 2 - 0.14;
+      toe.scale.set(1.0, 1.0, 0.72);
+      toe.position.set(0, -0.215, 0.155);
+      toe.castShadow = true;
+      hip.add(toe);
 
-    // Small brass medieval shoe buckle
-    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.03), buckleMat);
-    buckle.position.set(0, -0.18, 0.09);
-    hip.add(buckle);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.03), buckleMat);
+      buckle.position.set(0, -0.18, 0.09);
+      hip.add(buckle);
+    }
 
     return hip;
   };
 
-  g.add(makeWizardLeg('leftLeg', -0.11));
-  g.add(makeWizardLeg('rightLeg', 0.11));
+  g.add(makeLeg('leftLeg', -0.11));
+  g.add(makeLeg('rightLeg', 0.11));
 
   // 3. Watertight Welded Double-Sided 3D Relief Torso/Body — robe hem reaches right down to his wizard shoes!
   const w = height * aspect;
@@ -742,9 +761,13 @@ function createSculptedMiniature3D(
 
 function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   const group = new THREE.Group();
-  const isGandalf =
-    token.templateId.toLowerCase().includes('gandalf') ||
-    token.label.toLowerCase().includes('gandalf');
+  const idLower = `${token.templateId} ${token.label}`.toLowerCase();
+  const isGandalf = idLower.includes('gandalf');
+  const isCalamente =
+    idLower.includes('calamente') ||
+    idLower.includes('calaminth') ||
+    idLower.includes('touque') ||
+    idLower.includes('took');
 
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.50, 0.66, 32),
@@ -765,12 +788,14 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   group.add(body);
 
   if (isGandalf) {
-    // Sculpted double-sided painted 3D miniature of Gandalf (front + back + 3D relief + real base!)
+    // Sculpted double-sided painted 3D miniature of Gandalf (front + back + 3D relief + wizard shoes!)
     const sculpted = createSculptedMiniature3D(
       './assets/miniatures/gandalf_front.webp',
       './assets/miniatures/gandalf_back.webp',
       './assets/miniatures/gandalf_depth.png',
-      1.88
+      1.88,
+      512 / 640,
+      'wizard'
     );
     body.add(sculpted);
 
@@ -778,6 +803,17 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
     const staffLight = new THREE.PointLight(0x9be7ff, 1.35, 4.2);
     staffLight.position.set(-0.36, 1.75, 0.16);
     body.add(staffLight);
+  } else if (isCalamente) {
+    // Sculpted double-sided painted 3D miniature of Calamente Touque (shorter Hobbit scale + bare Hobbit feet!)
+    const sculpted = createSculptedMiniature3D(
+      './assets/miniatures/calamente_front.webp',
+      './assets/miniatures/calamente_back.webp',
+      './assets/miniatures/calamente_depth.png',
+      1.42,
+      1.0,
+      'hobbit'
+    );
+    body.add(sculpted);
   } else {
     const base = new THREE.Mesh(
       new THREE.CylinderGeometry(0.4, 0.46, 0.12, 24),

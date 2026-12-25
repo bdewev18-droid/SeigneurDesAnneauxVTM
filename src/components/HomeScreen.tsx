@@ -67,12 +67,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   return (
     <div className="min-h-[calc(100vh-3.5rem)] bg-middle-earth px-4 py-8 sm:py-10">
       <div className="max-w-6xl mx-auto space-y-10">
-        {/* Clean Header: Title & Tagline only */}
-        <div className="text-center space-y-2.5 max-w-3xl mx-auto">
-          <h1 className="font-display text-3xl sm:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-200 to-amber-500 tracking-wide">
-            {lang === 'en' ? 'Journeys in Middle-earth' : 'Voyages en Terre du Milieu'}
-          </h1>
-          <p className="font-lore text-lg sm:text-xl text-stone-300/90 leading-relaxed">
+        {/* Official Hero Logo Banner + Tagline */}
+        <div className="space-y-4 max-w-4xl mx-auto text-center">
+          <div className="relative rounded-2xl overflow-hidden border border-amber-500/35 shadow-2xl gold-border-glow bg-[#0c100c]">
+            <img
+              src="./assets/hero-banner.webp"
+              alt="The Lord of the Rings: Journeys in Middle-earth"
+              className="w-full h-36 sm:h-52 md:h-60 object-cover object-center"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0c0e0c] via-transparent to-transparent opacity-65 pointer-events-none" />
+          </div>
+          <p className="font-lore text-lg sm:text-xl text-stone-300/95 leading-relaxed">
             {lang === 'en'
               ? 'Simulate your game board as if it were on your living room table.'
               : 'Simulez votre plateau de jeu comme si vous étiez dans votre salon.'}
