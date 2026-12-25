@@ -640,35 +640,50 @@ function createSculptedMiniature3D(
   shadowDisk.position.y = 0.02;
   g.add(shadowDisk);
 
-  // 2. Articulated 3D Legs & Leather Boots underneath the robe hem (swing when walking!)
+  // 2. Articulated 3D Wizard Legs & Pointed Medieval Shoes tucked right under the robe hem!
   const legMat = new THREE.MeshStandardMaterial({ color: 0x35373b, roughness: 0.9 });
-  const bootMat = new THREE.MeshStandardMaterial({ color: 0x4f3522, roughness: 0.85 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x3f2918, roughness: 0.82 });
+  const buckleMat = new THREE.MeshStandardMaterial({ color: 0xb8964b, metalness: 0.6, roughness: 0.35 });
 
-  const makeLeg = (name: string, xOff: number) => {
+  const makeWizardLeg = (name: string, xOff: number) => {
     const hip = new THREE.Group();
     hip.name = name;
-    hip.position.set(xOff, 0.36, 0);
+    hip.position.set(xOff, 0.28, 0);
 
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.28, 8), legMat);
-    shin.position.y = -0.14;
-    shin.castShadow = true;
-    hip.add(shin);
+    // Lower robe/ankle tucked inside the robe hem
+    const ankle = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.20, 8), legMat);
+    ankle.position.y = -0.10;
+    ankle.castShadow = true;
+    hip.add(ankle);
 
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.21), bootMat);
-    boot.position.set(0, -0.30, 0.045);
-    boot.castShadow = true;
-    hip.add(boot);
+    // Pointed medieval wizard shoe (heel + rounded instep + tapered pointed toe!)
+    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.14), shoeMat);
+    heel.position.set(0, -0.22, 0.02);
+    heel.castShadow = true;
+    hip.add(heel);
+
+    const toe = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.18, 8), shoeMat);
+    toe.rotation.x = Math.PI / 2 - 0.14; // classic slightly upturned wizard shoe tip!
+    toe.scale.set(1.0, 1.0, 0.72);
+    toe.position.set(0, -0.215, 0.155);
+    toe.castShadow = true;
+    hip.add(toe);
+
+    // Small brass medieval shoe buckle
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.03), buckleMat);
+    buckle.position.set(0, -0.18, 0.09);
+    hip.add(buckle);
 
     return hip;
   };
 
-  g.add(makeLeg('leftLeg', -0.12));
-  g.add(makeLeg('rightLeg', 0.12));
+  g.add(makeWizardLeg('leftLeg', -0.11));
+  g.add(makeWizardLeg('rightLeg', 0.11));
 
-  // 3. Watertight Welded Double-Sided 3D Relief Torso/Body (meets cleanly at z = 0 around entire silhouette!)
+  // 3. Watertight Welded Double-Sided 3D Relief Torso/Body — robe hem reaches right down to his wizard shoes!
   const w = height * aspect;
   const h = height;
-  const centerY = 0.22 + h / 2;
+  const centerY = 0.06 + h / 2;
 
   const frontTex = miniatureTexLoader.load(frontUrl);
   frontTex.colorSpace = THREE.SRGBColorSpace;
