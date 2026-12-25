@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Footprints, Sparkles, RotateCcw, X } from 'lucide-react';
+import { Footprints, Sparkles, RotateCcw, X, Trees, Eye } from 'lucide-react';
 import { BoardLayerState, PlacedTile, PlacedToken } from '../types/game';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
-import { TILES_3D_MANIFEST } from '../data/tiles3dManifest';
+import { TILES_3D_MANIFEST, SceneryProp } from '../data/tiles3dManifest';
 import { CELL_SIZE, WORLD_TILE_SCALE } from '../lib/hexSnap';
 
 interface Board3DViewProps {
@@ -28,7 +28,7 @@ const WATER_VERTEX_SHADER = `
   void main() {
     vUv = uv;
     vec3 pos = position;
-    float wave = sin(pos.x * 7.5 + uTime * 2.2) * 0.008 + cos(pos.y * 6.5 - uTime * 1.8) * 0.008;
+    float wave = sin(pos.x * 8.5 + uTime * 2.6) * 0.014 + cos(pos.y * 7.5 - uTime * 2.1) * 0.014;
     pos.z += wave;
     vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
     vWorldPos = worldPosition.xyz;
@@ -44,9 +44,9 @@ const WATER_FRAGMENT_SHADER = `
   uniform float uFogged;
 
   float ripple(vec2 p, float t) {
-    float r1 = sin(p.x * 16.0 + t * 2.4 + sin(p.y * 9.0 - t * 1.3));
-    float r2 = cos(p.y * 19.0 - t * 2.1 + cos(p.x * 11.0 + t * 1.7));
-    float r3 = sin((p.x + p.y) * 24.0 + t * 3.1);
+    float r1 = sin(p.x * 15.0 + t * 2.8 + sin(p.y * 8.5 - t * 1.5));
+    float r2 = cos(p.y * 18.0 - t * 2.4 + cos(p.x * 10.5 + t * 1.9));
+    float r3 = sin((p.x + p.y) * 22.0 + t * 3.4);
     return (r1 * 0.45 + r2 * 0.35 + r3 * 0.20);
   }
 
@@ -54,37 +54,39 @@ const WATER_FRAGMENT_SHADER = `
     float mask = texture2D(uWaterMask, vUv).r;
     if (mask < 0.08) discard;
 
-    vec2 flowUv = vWorldPos.xz * 1.4;
+    vec2 flowUv = vWorldPos.xz * 1.6 + vec2(uTime * 0.14, uTime * 0.08);
     float h0 = ripple(flowUv, uTime);
     float hx = ripple(flowUv + vec2(0.04, 0.0), uTime);
     float hz = ripple(flowUv + vec2(0.0, 0.04), uTime);
 
-    vec3 normal = normalize(vec3((h0 - hx) * 1.6, 1.0, (h0 - hz) * 1.6));
+    vec3 normal = normalize(vec3((h0 - hx) * 2.1, 1.0, (h0 - hz) * 2.1));
     vec3 lightDir = normalize(vec3(0.55, 0.85, 0.45));
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     vec3 halfVec = normalize(lightDir + viewDir);
 
-    float fresnel = pow(1.0 - max(dot(normal, viewDir), 0.0), 3.0);
-    float spec = pow(max(dot(normal, halfVec), 0.0), 42.0);
+    float fresnel = pow(1.0 - max(dot(normal, viewDir), 0.0), 2.5);
+    float spec = pow(max(dot(normal, halfVec), 0.0), 32.0);
+    float caustic = 0.5 + 0.5 * sin(flowUv.x * 14.0 + h0 * 3.5 + uTime * 2.5);
 
-    vec3 deepColor = vec3(0.11, 0.27, 0.38);
-    vec3 shallowColor = vec3(0.24, 0.47, 0.56);
-    vec3 skyReflect = vec3(0.68, 0.82, 0.90);
-    vec3 sunGlint = vec3(1.0, 0.94, 0.78);
+    vec3 deepColor = vec3(0.08, 0.26, 0.42);
+    vec3 shallowColor = vec3(0.20, 0.52, 0.64);
+    vec3 skyReflect = vec3(0.70, 0.88, 0.96);
+    vec3 sunGlint = vec3(1.0, 0.96, 0.82);
 
-    vec3 col = mix(shallowColor, deepColor, smoothstep(0.15, 0.75, mask));
-    col = mix(col, skyReflect, fresnel * 0.48);
-    col += sunGlint * spec * 0.95;
+    vec3 col = mix(shallowColor, deepColor, smoothstep(0.15, 0.72, mask));
+    col += vec3(0.08, 0.18, 0.22) * caustic * 0.55;
+    col = mix(col, skyReflect, fresnel * 0.52);
+    col += sunGlint * spec * 1.25;
 
-    float foamEdge = smoothstep(0.08, 0.30, mask) * (1.0 - smoothstep(0.30, 0.55, mask));
-    float foamWave = 0.6 + 0.4 * sin(vWorldPos.x * 18.0 + vWorldPos.z * 14.0 + uTime * 3.0);
-    col = mix(col, vec3(0.86, 0.92, 0.94), foamEdge * foamWave * 0.45);
+    float foamEdge = smoothstep(0.08, 0.28, mask) * (1.0 - smoothstep(0.28, 0.55, mask));
+    float foamWave = 0.55 + 0.45 * sin(vWorldPos.x * 18.0 + vWorldPos.z * 14.0 + uTime * 3.5);
+    col = mix(col, vec3(0.90, 0.96, 0.98), foamEdge * foamWave * 0.62);
 
     if (uFogged > 0.5) {
       col *= 0.25;
     }
 
-    float alpha = smoothstep(0.08, 0.32, mask) * 0.78;
+    float alpha = smoothstep(0.08, 0.28, mask) * 0.88;
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -280,6 +282,117 @@ function createExplorationFlag3D(
   const beacon = new THREE.PointLight(0xffcb66, 1.5, 3.6);
   beacon.position.set(0.25, 1.35, 0.25);
   g.add(beacon);
+
+  return g;
+}
+
+/** Shared low-poly stylized miniature geometries for instant 3D Diorama rendering */
+const TRUNK_GEO = new THREE.CylinderGeometry(0.032, 0.055, 0.34, 6);
+const PINE_TIER1_GEO = new THREE.ConeGeometry(0.24, 0.42, 7);
+const PINE_TIER2_GEO = new THREE.ConeGeometry(0.18, 0.36, 7);
+const PINE_TIER3_GEO = new THREE.ConeGeometry(0.11, 0.28, 7);
+const OAK_CROWN_GEO = new THREE.DodecahedronGeometry(0.22, 0);
+const OAK_PUFF_GEO = new THREE.DodecahedronGeometry(0.15, 0);
+const ROCK_GEO = new THREE.DodecahedronGeometry(0.18, 0);
+const TRUNK_MAT = new THREE.MeshStandardMaterial({ color: 0x4b3522, roughness: 0.92 });
+const TRUNK_FOG_MAT = new THREE.MeshStandardMaterial({ color: 0x201d19, roughness: 0.95 });
+
+function createSceneryProp3D(
+  prop: SceneryProp,
+  planeW: number,
+  planeH: number,
+  isFog: boolean,
+  swayingTrees: Array<{ obj: THREE.Object3D; phase: number; amp: number }>
+): THREE.Group {
+  const [u, v, type, sc, hexColor] = prop;
+  const g = new THREE.Group();
+  const lx = (u - 0.5) * planeW;
+  const lz = (v - 0.5) * planeH;
+  g.position.set(lx, 0.14, lz);
+  g.rotation.y = (u * 17.3 + v * 31.7) % (Math.PI * 2);
+
+  const baseColor = new THREE.Color(hexColor);
+  if (isFog) {
+    baseColor.multiplyScalar(0.26);
+  } else {
+    // Slightly enrich saturation & warmth so 3D canopies pop like hand-painted miniatures!
+    baseColor.offsetHSL(0, 0.08, 0.04);
+  }
+  const mat = new THREE.MeshStandardMaterial({
+    color: baseColor,
+    roughness: type === 'r' ? 0.92 : 0.84,
+    flatShading: true,
+  });
+
+  if (type === 'r') {
+    const rock = new THREE.Mesh(ROCK_GEO, mat);
+    rock.scale.set(sc * 1.15, sc * 0.85, sc * 0.95);
+    rock.position.y = 0.1 * sc;
+    rock.rotation.set(u * 3.1, v * 5.2, u * 1.7);
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    g.add(rock);
+  } else if (type === 'p') {
+    // Tall stylized pine/conifer with 3 layered boughs
+    const s = sc * 1.18;
+    const trunk = new THREE.Mesh(TRUNK_GEO, isFog ? TRUNK_FOG_MAT : TRUNK_MAT);
+    trunk.position.y = 0.17 * s;
+    trunk.scale.setScalar(s);
+    trunk.castShadow = true;
+    g.add(trunk);
+
+    const canopy = new THREE.Group();
+    const t1 = new THREE.Mesh(PINE_TIER1_GEO, mat);
+    t1.position.y = 0.42 * s;
+    t1.scale.setScalar(s);
+    t1.castShadow = true;
+    canopy.add(t1);
+
+    const t2 = new THREE.Mesh(PINE_TIER2_GEO, mat);
+    t2.position.y = 0.66 * s;
+    t2.scale.setScalar(s);
+    t2.castShadow = true;
+    canopy.add(t2);
+
+    const t3 = new THREE.Mesh(PINE_TIER3_GEO, mat);
+    t3.position.y = 0.86 * s;
+    t3.scale.setScalar(s);
+    t3.castShadow = true;
+    canopy.add(t3);
+
+    g.add(canopy);
+    swayingTrees.push({ obj: canopy, phase: u * 19 + v * 23, amp: 0.032 });
+  } else {
+    // Lush Middle-earth oak or autumn tree (multi-puff organic crown)
+    const s = sc * 1.12;
+    const trunk = new THREE.Mesh(TRUNK_GEO, isFog ? TRUNK_FOG_MAT : TRUNK_MAT);
+    trunk.position.y = 0.16 * s;
+    trunk.scale.setScalar(s);
+    trunk.castShadow = true;
+    g.add(trunk);
+
+    const canopy = new THREE.Group();
+    const main = new THREE.Mesh(OAK_CROWN_GEO, mat);
+    main.position.y = 0.46 * s;
+    main.scale.set(s * 1.08, s * 0.92, s * 1.05);
+    main.castShadow = true;
+    canopy.add(main);
+
+    const p1 = new THREE.Mesh(OAK_PUFF_GEO, mat);
+    p1.position.set(0.14 * s, 0.39 * s, 0.08 * s);
+    p1.scale.setScalar(s);
+    p1.castShadow = true;
+    canopy.add(p1);
+
+    const p2 = new THREE.Mesh(OAK_PUFF_GEO, mat);
+    p2.position.set(-0.12 * s, 0.41 * s, -0.09 * s);
+    p2.scale.setScalar(s * 0.92);
+    p2.castShadow = true;
+    canopy.add(p2);
+
+    g.add(canopy);
+    swayingTrees.push({ obj: canopy, phase: u * 27 + v * 13, amp: 0.025 });
+  }
 
   return g;
 }
@@ -501,6 +614,8 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
   const [movingHeroUid, setMovingHeroUid] = useState<string | null>(null);
   const [walkingStatus, setWalkingStatus] = useState<string | null>(null);
   const [isDropHover, setIsDropHover] = useState(false);
+  const [showDioramaProps, setShowDioramaProps] = useState(true);
+  const [isCloseCamera, setIsCloseCamera] = useState(true);
 
   const movingHeroRef = useRef<string | null>(null);
   movingHeroRef.current = movingHeroUid;
@@ -558,9 +673,9 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
-    controls.maxPolarAngle = Math.PI / 2.2;
-    controls.minDistance = 3.5;
-    controls.maxDistance = 40;
+    controls.maxPolarAngle = Math.PI / 2.04;
+    controls.minDistance = 1.6;
+    controls.maxDistance = 42;
     controlsRef.current = controls;
 
     // Warm Middle-earth lighting
@@ -594,6 +709,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     const waterShaderMaterials: THREE.ShaderMaterial[] = [];
     const mistShaderMaterials: THREE.ShaderMaterial[] = [];
     const flagShaderMaterials: THREE.ShaderMaterial[] = [];
+    const swayingTrees: Array<{ obj: THREE.Object3D; phase: number; amp: number }> = [];
     const clickableTileMeshes: THREE.Object3D[] = [];
     const clickableFlagGroups: THREE.Object3D[] = [];
     const clickableOtherTokens: THREE.Object3D[] = [];
@@ -643,14 +759,14 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           const terrainMat = new THREE.MeshStandardMaterial({
             map: tex,
             displacementMap: heightTex,
-            displacementScale: 0.58,
-            displacementBias: -0.21,
+            displacementScale: 0.90,
+            displacementBias: -0.28,
             normalMap: normalTex,
-            normalScale: new THREE.Vector2(1.4, 1.4),
+            normalScale: new THREE.Vector2(1.75, 1.75),
             transparent: true,
             alphaTest: 0.38,
-            roughness: 0.88,
-            metalness: 0.04,
+            roughness: 0.86,
+            metalness: 0.05,
             color: isFog ? new THREE.Color(0x3a434d) : new THREE.Color(0xffffff),
             emissive: isSelectedTile ? new THREE.Color(0x523708) : new THREE.Color(0x000000),
             emissiveIntensity: isSelectedTile ? 0.5 : 0,
@@ -664,7 +780,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           tileGroup.add(terrainMesh);
           clickableTileMeshes.push(terrainMesh);
 
-          // Realistic GLSL Animated Water Shader
+          // Realistic GLSL Animated Water Shader — sits cleanly INSIDE the carved riverbed (y=-0.18) and BELOW riverbanks (y=+0.12)!
           const waterMat = new THREE.ShaderMaterial({
             vertexShader: WATER_VERTEX_SHADER,
             fragmentShader: WATER_FRAGMENT_SHADER,
@@ -676,11 +792,20 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
               uFogged: { value: isFog ? 1.0 : 0.0 },
             },
           });
-          const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH, 40, 40), waterMat);
+          const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH, 48, 48), waterMat);
           waterMesh.rotation.x = -Math.PI / 2;
-          waterMesh.position.y = 0.015;
+          waterMesh.position.y = -0.02;
+          waterMesh.renderOrder = 2;
           tileGroup.add(waterMesh);
           waterShaderMaterials.push(waterMat);
+
+          // Real 3D Diorama Scenery (swaying pines, oaks, autumn trees & faceted crags sampled directly from the tile artwork!)
+          if (showDioramaProps && info3D.props && info3D.props.length > 0) {
+            for (const prop of info3D.props) {
+              const prop3D = createSceneryProp3D(prop, planeW, planeH, isFog, swayingTrees);
+              tileGroup.add(prop3D);
+            }
+          }
         } else {
           const topMat = new THREE.MeshStandardMaterial({
             map: tex,
@@ -708,7 +833,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           color: isSelectedTile ? 0xb58328 : 0x241f18,
           roughness: 0.95,
         });
-        for (const dy of [-0.04, -0.10, -0.16]) {
+        for (const dy of [-0.06, -0.13, -0.20, -0.27]) {
           const slab = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), underMat);
           slab.rotation.x = -Math.PI / 2;
           slab.position.y = dy;
@@ -730,7 +855,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           });
           const mistPlane = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), mistMat);
           mistPlane.rotation.x = -Math.PI / 2;
-          mistPlane.position.y = 0.42;
+          mistPlane.position.y = 0.58;
           tileGroup.add(mistPlane);
           mistShaderMaterials.push(mistMat);
 
@@ -755,14 +880,38 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     } else if (tileCount > 0) {
       const cx = sumX / tileCount;
       const cz = sumZ / tileCount;
-      controls.target.set(cx, 0.1, cz);
-      camera.position.set(cx + 3.2, 8.6, cz + 9.6);
+      controls.target.set(cx, 0.25, cz);
+      camera.position.set(cx + 2.1, 5.1, cz + 6.0);
       controls.update();
     } else {
-      controls.target.set(2, 0.1, 2);
-      camera.position.set(5, 9, 11);
+      controls.target.set(2, 0.25, 2);
+      camera.position.set(4.1, 5.5, 8.0);
       controls.update();
     }
+
+    // Floating golden Middle-earth dust motes / fireflies for grand atmosphere
+    const moteCount = 55;
+    const motePos = new Float32Array(moteCount * 3);
+    const boardCx = tileCount > 0 ? sumX / tileCount : 2;
+    const boardCz = tileCount > 0 ? sumZ / tileCount : 2;
+    for (let i = 0; i < moteCount; i++) {
+      motePos[i * 3] = boardCx + (Math.random() - 0.5) * 16;
+      motePos[i * 3 + 1] = 0.4 + Math.random() * 2.8;
+      motePos[i * 3 + 2] = boardCz + (Math.random() - 0.5) * 16;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const motePoints = new THREE.Points(
+      moteGeo,
+      new THREE.PointsMaterial({
+        color: 0xffe49e,
+        size: 0.08,
+        transparent: true,
+        opacity: 0.6,
+        depthWrite: false,
+      })
+    );
+    scene.add(motePoints);
 
     // Build 3D Tokens & Heroes
     for (const tok of layer.tokens) {
@@ -951,6 +1100,14 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       for (const mm of mistShaderMaterials) mm.uniforms.uTime.value = elapsed;
       for (const fm of flagShaderMaterials) fm.uniforms.uTime.value = elapsed;
 
+      // Gentle Middle-earth breeze swaying 3D tree canopies
+      for (const st of swayingTrees) {
+        st.obj.rotation.z = Math.sin(elapsed * 1.65 + st.phase) * st.amp;
+        st.obj.rotation.x = Math.cos(elapsed * 1.25 + st.phase * 0.7) * st.amp * 0.65;
+      }
+      motePoints.position.y = Math.sin(elapsed * 0.5) * 0.12;
+      motePoints.rotation.y = elapsed * 0.015;
+
       for (const ft of floatTokens) {
         ft.position.y = 0.14 + Math.sin(elapsed * 2.4) * 0.06;
         ft.rotation.y += dt * 0.8;
@@ -1052,7 +1209,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       controls.dispose();
       renderer.dispose();
     };
-  }, [layer, selectedTileUid, selectedTokenUid]);
+  }, [layer, selectedTileUid, selectedTokenUid, showDioramaProps]);
 
   // Drag & Drop from left palette directly onto 3D ground plane!
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -1086,7 +1243,21 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
   const handleResetCamera = () => {
     if (!cameraRef.current || !controlsRef.current) return;
     const t = controlsRef.current.target;
-    cameraRef.current.position.set(t.x + 3.2, 8.6, t.z + 9.6);
+    cameraRef.current.position.set(t.x + 2.1, 5.1, t.z + 6.0);
+    controlsRef.current.update();
+    setIsCloseCamera(true);
+  };
+
+  const handleToggleCameraDistance = () => {
+    if (!cameraRef.current || !controlsRef.current) return;
+    const t = controlsRef.current.target;
+    if (isCloseCamera) {
+      cameraRef.current.position.set(t.x + 4.2, 10.5, t.z + 11.5);
+      setIsCloseCamera(false);
+    } else {
+      cameraRef.current.position.set(t.x + 1.6, 3.6, t.z + 4.4);
+      setIsCloseCamera(true);
+    }
     controlsRef.current.update();
   };
 
@@ -1128,6 +1299,26 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           </div>
         )}
         <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setShowDioramaProps((v) => !v)}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold shadow-lg transition cursor-pointer ${
+              showDioramaProps
+                ? 'bg-emerald-950/90 border-emerald-500/50 text-emerald-100'
+                : 'bg-stone-950/90 border-stone-700 text-stone-400 hover:text-stone-200'
+            }`}
+            title="Afficher ou masquer les arbres et rochers 3D"
+          >
+            <Trees className="w-3.5 h-3.5 text-emerald-400" />
+            Décors 3D
+          </button>
+          <button
+            onClick={handleToggleCameraDistance}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-950/90 hover:bg-stone-800 border border-amber-500/35 text-stone-100 text-xs font-semibold shadow-lg transition cursor-pointer"
+            title="Alterner entre vue immersion proche et vue table globale"
+          >
+            <Eye className="w-3.5 h-3.5 text-amber-300" />
+            {isCloseCamera ? 'Vue Table' : 'Vue Proche'}
+          </button>
           {onLoadDemoScene && (
             <button
               onClick={onLoadDemoScene}
