@@ -87,24 +87,26 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <button
             onClick={onGoHome}
-            className="flex items-center gap-2 px-1 sm:px-2 py-1 rounded-lg hover:bg-amber-500/10 transition text-left min-w-0"
+            className="flex items-center gap-2 px-1 sm:px-2 py-1 rounded-lg hover:bg-amber-500/10 transition text-left min-w-0 cursor-pointer"
             title={lang === 'en' ? 'Back to Home' : "Retour à l'accueil"}
           >
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-500/30 to-amber-900/40 border border-amber-400/50 flex items-center justify-center text-amber-300 font-display font-bold text-xs sm:text-sm shrink-0">
-              VTM
-            </div>
-            <div className="leading-tight min-w-0 hidden sm:block">
-              <div className="font-display text-sm font-bold text-amber-200 tracking-wide truncate">
-                {lang === 'en' ? 'Middle-earth' : 'Terre du Milieu'}
-              </div>
-              {view === 'board' && session && (
-                <div className="text-[11px] text-stone-400 truncate max-w-[200px]">
-                  {session.campaignName} • {lang === 'en' ? 'Chapter' : 'Chapitre'} {currentChapter}/{TOTAL_CHAPTERS}
-                </div>
-              )}
-            </div>
+            <img
+              src="./assets/logo-lotr.webp"
+              alt="The Lord of the Rings: Journeys in Middle-earth"
+              className="h-9 sm:h-10 w-auto object-contain shrink-0 drop-shadow-[0_1px_6px_rgba(245,185,66,0.35)]"
+            />
             {view === 'board' && session && (
-              <span className="sm:hidden text-[11px] font-bold text-amber-200 whitespace-nowrap">
+              <div className="leading-tight min-w-0 hidden md:block border-l border-amber-500/25 pl-2">
+                <div className="text-[11px] font-semibold text-amber-200 truncate max-w-[180px]">
+                  {session.campaignName}
+                </div>
+                <div className="text-[10px] text-stone-400">
+                  {lang === 'en' ? 'Chapter' : 'Chapitre'} {currentChapter}/{TOTAL_CHAPTERS}
+                </div>
+              </div>
+            )}
+            {view === 'board' && session && (
+              <span className="md:hidden text-[11px] font-bold text-amber-200 whitespace-nowrap">
                 Ch.{currentChapter}/{TOTAL_CHAPTERS}
               </span>
             )}

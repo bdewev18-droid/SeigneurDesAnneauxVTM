@@ -980,9 +980,18 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                           e.dataTransfer.effectAllowed = 'copy';
                         }}
                         onClick={() => spawnToken(payload)}
-                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 text-xs text-stone-200 flex items-center gap-1.5 transition cursor-grab active:cursor-grabbing"
+                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 hover:border-amber-500/50 text-xs text-stone-200 flex items-center gap-2 transition cursor-grab active:cursor-grabbing"
                       >
-                        <span>{tok.emoji}</span>
+                        {tok.image ? (
+                          <img
+                            src={tok.image}
+                            alt={tok.label}
+                            draggable={false}
+                            className="w-7 h-7 object-contain shrink-0 drop-shadow pointer-events-none"
+                          />
+                        ) : (
+                          <span>{tok.emoji}</span>
+                        )}
                         <span className="truncate">{tok.label}</span>
                       </button>
                       );
@@ -1015,9 +1024,18 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                           e.dataTransfer.effectAllowed = 'copy';
                         }}
                         onClick={() => spawnToken(payload)}
-                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 text-xs text-stone-200 flex items-center gap-1.5 transition cursor-grab active:cursor-grabbing"
+                        className="p-2 rounded-lg bg-stone-900/80 hover:bg-stone-800 border border-stone-700/80 hover:border-amber-500/50 text-xs text-stone-200 flex items-center gap-2 transition cursor-grab active:cursor-grabbing"
                       >
-                        <span>{ter.emoji}</span>
+                        {ter.image ? (
+                          <img
+                            src={ter.image}
+                            alt={ter.label}
+                            draggable={false}
+                            className="w-8 h-7 object-contain shrink-0 drop-shadow pointer-events-none"
+                          />
+                        ) : (
+                          <span>{ter.emoji}</span>
+                        )}
                         <span className="truncate">{ter.label}</span>
                       </button>
                       );
@@ -1572,8 +1590,11 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 tid === 'statue'; // 50% of battle case (98 x 98px)
               const isDifficult = tid === 'difficult';
 
-              const shapeW = isBorderLine ? 200 : isRectProp ? 104 : isRoundLarge ? 96 : isDifficult ? 74 : 44;
-              const shapeH = isBorderLine ? 26 : isRectProp ? 42 : isRoundLarge ? 96 : isDifficult ? 74 : 44;
+              const shapeW = isBorderLine ? 200 : isRectProp ? 104 : isRoundLarge ? 96 : isDifficult ? 74 : 46;
+              const shapeH = isBorderLine ? 26 : isRectProp ? 42 : isRoundLarge ? 96 : isDifficult ? 74 : 46;
+              const tokImg =
+                INTERACTION_TOKENS.find((t) => t.id === tid)?.image ||
+                TERRAIN_TOKENS.find((t) => t.id === tid)?.image;
 
               return (
                 <div
@@ -1593,32 +1614,26 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                       width: shapeW,
                       height: shapeH,
                       transform: `rotate(${rot}deg)`,
-                      background:
-                        tid === 'stream'
-                          ? 'linear-gradient(90deg, #1b5e85 0%, #2a83b5 35%, #1d6b96 70%, #2b89bd 100%)'
-                          : tid === 'wall'
-                          ? 'repeating-linear-gradient(90deg, #8f8475 0px, #8f8475 18px, #595148 18px, #595148 21px)'
-                          : `${token.color}d8`,
                     }}
-                    className={`${
-                      isBorderLine || isRectProp ? 'rounded-md' : 'rounded-full'
-                    } border-2 flex items-center justify-center gap-1 text-base shadow-xl transition-shadow ${
-                      isSelected
-                        ? 'border-amber-300 ring-4 ring-amber-400/45'
-                        : tid === 'stream'
-                        ? 'border-sky-300/70'
-                        : tid === 'wall'
-                        ? 'border-stone-300/60'
-                        : isDifficult
-                        ? 'border-amber-400/90'
-                        : 'border-black/60'
+                    className={`relative flex items-center justify-center transition-shadow ${
+                      tokImg
+                        ? isSelected
+                          ? 'ring-3 ring-amber-400/90 rounded-lg drop-shadow-[0_0_10px_rgba(245,185,66,0.7)]'
+                          : 'drop-shadow-[0_3px_6px_rgba(0,0,0,0.75)]'
+                        : `${isBorderLine || isRectProp ? 'rounded-md' : 'rounded-full'} border-2 shadow-xl ${
+                            isSelected ? 'border-amber-300 ring-4 ring-amber-400/45' : 'border-black/60'
+                          }`
                     }`}
                   >
-                    <span className="drop-shadow">{token.icon || '●'}</span>
-                    {(isBorderLine || isRectProp) && (
-                      <span className="text-[10px] font-bold text-white drop-shadow uppercase tracking-wide">
-                        {token.label.split(' ')[0]}
-                      </span>
+                    {tokImg ? (
+                      <img
+                        src={tokImg}
+                        alt={token.label}
+                        draggable={false}
+                        className="w-full h-full object-fill pointer-events-none select-none"
+                      />
+                    ) : (
+                      <span className="drop-shadow">{token.icon || '●'}</span>
                     )}
                   </div>
                   <span className="mt-0.5 px-1.5 py-0.5 rounded bg-black/75 text-[9px] text-stone-200 whitespace-nowrap pointer-events-none">

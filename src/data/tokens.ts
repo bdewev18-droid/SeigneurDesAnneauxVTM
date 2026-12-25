@@ -6,37 +6,38 @@ export interface InteractionTokenTemplate {
   short: string;
   color: string;
   emoji: string;
+  image?: string;
 }
 
 export const INTERACTION_TOKENS: InteractionTokenTemplate[] = [
-  { id: 'search', label: 'Recherche', short: 'REC', color: '#4da3c4', emoji: '👁️' },
-  { id: 'threat', label: 'Menace', short: 'MEN', color: '#d93829', emoji: '💥' },
-  { id: 'person_elf', label: 'Elfe (sans arc)', short: 'ELF', color: '#5fa876', emoji: '🧝' },
-  { id: 'person_elf_bow', label: 'Elfe (avec arc)', short: 'ARC', color: '#3f8a58', emoji: '🏹' },
-  { id: 'person_hobbit', label: 'Hobbit', short: 'HOB', color: '#8f9e46', emoji: '🦶' },
-  { id: 'person_man', label: 'Homme barbu', short: 'HOM', color: '#7a6348', emoji: '🧔' },
-  { id: 'difficult', label: 'Sol accidenté', short: 'ACC', color: '#d49a38', emoji: '⚠️' },
-  { id: 'explore', label: 'Découverte', short: 'DÉC', color: '#829c46', emoji: '🧭' },
+  { id: 'search', label: 'Recherche', short: 'REC', color: '#4da3c4', emoji: '👁️', image: './assets/tokens/search.webp' },
+  { id: 'threat', label: 'Menace', short: 'MEN', color: '#d93829', emoji: '💥', image: './assets/tokens/threat.webp' },
+  { id: 'person_elf', label: 'Elfe (sans arc)', short: 'ELF', color: '#5fa876', emoji: '🧝', image: './assets/tokens/person_elf.webp' },
+  { id: 'person_elf_bow', label: 'Elfe (avec arc)', short: 'ARC', color: '#3f8a58', emoji: '🏹', image: './assets/tokens/person_elf_bow.webp' },
+  { id: 'person_hobbit', label: 'Hobbit', short: 'HOB', color: '#8f9e46', emoji: '🦶', image: './assets/tokens/person_hobbit.webp' },
+  { id: 'person_man', label: 'Homme barbu', short: 'HOM', color: '#7a6348', emoji: '🧔', image: './assets/tokens/person_man.webp' },
+  { id: 'difficult', label: 'Sol accidenté', short: 'ACC', color: '#d49a38', emoji: '⚠️', image: './assets/tokens/difficult.webp' },
+  { id: 'explore', label: 'Découverte', short: 'DÉC', color: '#829c46', emoji: '🧭', image: './assets/tokens/explore.webp' },
 ];
 
 export const TERRAIN_TOKENS: InteractionTokenTemplate[] = [
   // Terrains 50% de case combat (grands modèles 3D)
-  { id: 'rubble', label: 'Décombres', short: 'DÉC', color: '#706356', emoji: '⛰️' },
-  { id: 'web', label: 'Toile d’Araignée', short: 'TOI', color: '#9994a8', emoji: '🕸️' },
-  { id: 'mist', label: 'Brume', short: 'BRU', color: '#d8d4c8', emoji: '🌫️' },
-  { id: 'bush', label: 'Buisson', short: 'BUI', color: '#3b7346', emoji: '🌿' },
-  { id: 'pit', label: 'Gouffre', short: 'GOU', color: '#2b2d38', emoji: '🕳️' },
-  { id: 'fire', label: 'Foyer / Feu', short: 'FOY', color: '#e06924', emoji: '🔥' },
-  { id: 'boulder', label: 'Rocher', short: 'ROC', color: '#8a8680', emoji: '🪨' },
-  { id: 'statue', label: 'Statue', short: 'STA', color: '#9c9586', emoji: '🗿' },
+  { id: 'rubble', label: 'Décombres', short: 'DÉC', color: '#706356', emoji: '⛰️', image: './assets/tokens/rubble.webp' },
+  { id: 'web', label: 'Toile d’Araignée', short: 'TOI', color: '#9994a8', emoji: '🕸️', image: './assets/tokens/web.webp' },
+  { id: 'mist', label: 'Brume', short: 'BRU', color: '#d8d4c8', emoji: '🌫️', image: './assets/tokens/mist.webp' },
+  { id: 'bush', label: 'Buisson', short: 'BUI', color: '#3b7346', emoji: '🌿', image: './assets/tokens/bush.webp' },
+  { id: 'pit', label: 'Gouffre', short: 'GOU', color: '#2b2d38', emoji: '🕳️', image: './assets/tokens/pit.webp' },
+  { id: 'fire', label: 'Foyer / Feu', short: 'FOY', color: '#e06924', emoji: '🔥', image: './assets/tokens/fire.webp' },
+  { id: 'boulder', label: 'Rocher', short: 'ROC', color: '#8a8680', emoji: '🪨', image: './assets/tokens/boulder.webp' },
+  { id: 'statue', label: 'Statue', short: 'STA', color: '#9c9586', emoji: '🗿', image: './assets/tokens/statue.webp' },
   // Terrains rectangulaires 20% × 50% de case combat
-  { id: 'log', label: 'Bûche', short: 'BÛC', color: '#755330', emoji: '🪵' },
-  { id: 'elevation', label: 'Élévation', short: 'ÉLÉ', color: '#7a6d56', emoji: '🗻' },
-  { id: 'table', label: 'Table', short: 'TAB', color: '#8c5d36', emoji: '🪑' },
-  { id: 'barrel', label: 'Tonneaux', short: 'TON', color: '#a36e3b', emoji: '🛢️' },
+  { id: 'log', label: 'Bûche', short: 'BÛC', color: '#755330', emoji: '🪵', image: './assets/tokens/log.webp' },
+  { id: 'elevation', label: 'Élévation', short: 'ÉLÉ', color: '#7a6d56', emoji: '🗻', image: './assets/tokens/elevation.webp' },
+  { id: 'table', label: 'Table', short: 'TAB', color: '#8c5d36', emoji: '🪑', image: './assets/tokens/table.webp' },
+  { id: 'barrel', label: 'Tonneaux', short: 'TON', color: '#a36e3b', emoji: '🛢️', image: './assets/tokens/barrel.webp' },
   // Terrains bordure 100% × 10% (sur la ligne blanche entre 2 cases)
-  { id: 'wall', label: 'Mur (jointure)', short: 'MUR', color: '#8a7f70', emoji: '🧱' },
-  { id: 'stream', label: 'Rivière (jointure)', short: 'RIV', color: '#2b7ba8', emoji: '🌊' },
+  { id: 'wall', label: 'Mur (jointure)', short: 'MUR', color: '#8a7f70', emoji: '🧱', image: './assets/tokens/wall.webp' },
+  { id: 'stream', label: 'Rivière (jointure)', short: 'RIV', color: '#2b7ba8', emoji: '🌊', image: './assets/tokens/stream.webp' },
 ];
 
 export const ENEMY_CATALOG: EnemyTemplate[] = [
