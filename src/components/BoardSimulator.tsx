@@ -1234,11 +1234,6 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                     </div>
                     <div className="mt-1 px-2 py-0.5 rounded-full bg-black/80 border border-amber-500/40 text-[10px] font-semibold text-amber-100 whitespace-nowrap shadow">
                       {token.label}
-                      {linkedHero && (
-                        <span className="ml-1.5 text-[9px] text-stone-300">
-                          ❤️{linkedHero.damageCards.length}/{linkedHero.maxDamage} • 🧠{linkedHero.fearCards.length}/{linkedHero.maxFear}
-                        </span>
-                      )}
                     </div>
                   </div>
                 );
