@@ -1581,7 +1581,11 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                   onPointerDown={(e) => handleTokenPointerDown(e, token)}
                   style={{ left: token.x, top: token.y, transform: 'translate(-50%, -50%)' }}
                   className={`absolute ${
-                    isBorderLine ? 'z-30' : 'z-20'
+                    tid === 'search' || tid === 'threat'
+                      ? 'z-40'
+                      : isBorderLine
+                      ? 'z-30'
+                      : 'z-20'
                   } cursor-grab active:cursor-grabbing flex flex-col items-center`}
                 >
                   <div

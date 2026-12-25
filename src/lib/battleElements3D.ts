@@ -421,69 +421,96 @@ export function createDetailedToken3D(
   } else if (tid === 'person_man') {
     g.add(buildPersonMiniature3D('man'));
   }
-  // --- 3. SEARCH TOKEN (P4_recherche) — VERY VISIBLE ---
+  // --- 3. SEARCH TOKEN (P4_recherche) — floats cleanly ABOVE tables & all 3D terrain objects! ---
   else if (tid === 'search') {
     const ped = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.38, 0.44, 0.10, 18),
+      new THREE.CylinderGeometry(0.32, 0.38, 0.08, 18),
       new THREE.MeshStandardMaterial({ color: 0x3b4a42, roughness: 0.6 })
     );
-    ped.position.y = 0.05;
+    ped.position.y = 0.04;
     g.add(ped);
+
+    // Subtle glowing light pillar linking the ground/table spot up to the hovering medallion
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.035, 0.06, 1.35, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0x6bd4ff,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      })
+    );
+    beam.position.y = 0.72;
+    g.add(beam);
 
     const medal = new THREE.Mesh(
       new THREE.CylinderGeometry(0.46, 0.46, 0.08, 28),
       new THREE.MeshStandardMaterial({
         map: getSearchEmblemTexture(),
         emissive: 0x3689a8,
-        emissiveIntensity: 0.35,
-        roughness: 0.35,
+        emissiveIntensity: 0.42,
+        roughness: 0.3,
       })
     );
     medal.rotation.x = Math.PI / 2;
-    medal.position.y = 0.76;
+    medal.position.y = 1.72;
     medal.castShadow = true;
+    medal.renderOrder = 8;
     g.add(medal);
 
-    const glow = new THREE.PointLight(0x6bd4ff, 1.4, 3.8);
-    glow.position.y = 0.85;
+    const glow = new THREE.PointLight(0x6bd4ff, 1.5, 4.2);
+    glow.position.y = 1.78;
     g.add(glow);
-    animatedRefs.push({ kind: 'float', obj: medal, baseY: 0.76, phase });
+    animatedRefs.push({ kind: 'float', obj: medal, baseY: 1.72, phase });
   }
-  // --- 4. THREAT TOKEN (P3_menace) — VERY VISIBLE DANGER BEACON ---
+  // --- 4. THREAT TOKEN (P3_menace) — floats cleanly ABOVE tables & all 3D terrain objects! ---
   else if (tid === 'threat') {
     const ped = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.42, 0.48, 0.12, 18),
+      new THREE.CylinderGeometry(0.38, 0.44, 0.10, 18),
       new THREE.MeshStandardMaterial({ color: 0x3b1815, roughness: 0.6 })
     );
-    ped.position.y = 0.06;
+    ped.position.y = 0.05;
     g.add(ped);
 
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.04, 0.07, 1.45, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0xff492e,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      })
+    );
+    beam.position.y = 0.78;
+    g.add(beam);
+
     const disc = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.52, 0.52, 0.09, 28),
+      new THREE.CylinderGeometry(0.50, 0.50, 0.09, 28),
       new THREE.MeshStandardMaterial({
         map: getThreatEmblemTexture(),
         emissive: 0xc92616,
-        emissiveIntensity: 0.55,
+        emissiveIntensity: 0.58,
         roughness: 0.3,
       })
     );
     disc.rotation.x = Math.PI / 2;
-    disc.position.y = 0.86;
+    disc.position.y = 1.82;
     disc.castShadow = true;
+    disc.renderOrder = 8;
     g.add(disc);
 
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.58, 0.035, 8, 24),
+      new THREE.TorusGeometry(0.54, 0.035, 8, 24),
       new THREE.MeshBasicMaterial({ color: 0xff492e })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.12;
+    ring.position.y = 0.10;
     g.add(ring);
 
-    const dangerLight = new THREE.PointLight(0xff381c, 2.0, 4.5);
-    dangerLight.position.y = 0.95;
+    const dangerLight = new THREE.PointLight(0xff381c, 2.0, 4.8);
+    dangerLight.position.y = 1.88;
     g.add(dangerLight);
-    animatedRefs.push({ kind: 'pulse', obj: disc, light: dangerLight, baseY: 0.86, phase });
+    animatedRefs.push({ kind: 'pulse', obj: disc, light: dangerLight, baseY: 1.82, phase });
   }
   // --- 5. SOL ACCIDENTÉ (09_accidente) ---
   else if (tid === 'difficult') {
