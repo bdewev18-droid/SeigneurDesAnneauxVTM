@@ -6,6 +6,11 @@ import { BoardLayerState, PlacedTile, PlacedToken } from '../types/game';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
 import { TILES_3D_MANIFEST, SceneryProp } from '../data/tiles3dManifest';
 import { CELL_SIZE, WORLD_TILE_SCALE } from '../lib/hexSnap';
+import {
+  AnimatedElementRef,
+  createDetailedToken3D,
+  getDecouverteFlagTexture,
+} from '../lib/battleElements3D';
 
 interface Board3DViewProps {
   layer: BoardLayerState;
@@ -174,55 +179,6 @@ const FLAG_FRAGMENT_SHADER = `
   }
 `;
 
-let cachedFlagTexture: THREE.CanvasTexture | null = null;
-function getExplorationFlagTexture(): THREE.CanvasTexture {
-  if (cachedFlagTexture) return cachedFlagTexture;
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 160;
-  const ctx = canvas.getContext('2d')!;
-
-  // Rich parchment-gold Middle-earth banner
-  const grad = ctx.createLinearGradient(0, 0, 256, 160);
-  grad.addColorStop(0, '#423018');
-  grad.addColorStop(0.5, '#6b4d23');
-  grad.addColorStop(1, '#3d2c15');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 160);
-
-  // Gold embroidered border
-  ctx.strokeStyle = '#f2ca68';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(8, 8, 240, 144);
-
-  // Glowing 8-point Exploration Compass Star in the center
-  ctx.save();
-  ctx.translate(128, 80);
-  ctx.strokeStyle = '#f5d682';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(0, 0, 42, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = '#fff0be';
-  for (let i = 0; i < 8; i++) {
-    ctx.rotate(Math.PI / 4);
-    const len = i % 2 === 0 ? 46 : 28;
-    ctx.beginPath();
-    ctx.moveTo(0, -len);
-    ctx.lineTo(8, 0);
-    ctx.lineTo(0, 8);
-    ctx.lineTo(-8, 0);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-
-  cachedFlagTexture = new THREE.CanvasTexture(canvas);
-  cachedFlagTexture.colorSpace = THREE.SRGBColorSpace;
-  return cachedFlagTexture;
-}
-
 /** Create a waving 3D Exploration Flag planted in the tile (stays visible above fog!) */
 function createExplorationFlag3D(
   tileUid: string,
@@ -262,13 +218,13 @@ function createExplorationFlag3D(
   finial.position.y = 1.62;
   g.add(finial);
 
-  // Waving banner cloth
+  // Waving banner cloth — reproduces jeton découverte 08_decouverte (moss-green + vines + silver compass star!)
   const flagMat = new THREE.ShaderMaterial({
     vertexShader: FLAG_VERTEX_SHADER,
     fragmentShader: FLAG_FRAGMENT_SHADER,
     side: THREE.DoubleSide,
     uniforms: {
-      uFlagTex: { value: getExplorationFlagTexture() },
+      uFlagTex: { value: getDecouverteFlagTexture() },
       uTime: { value: 0 },
     },
   });
@@ -785,64 +741,6 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   return group;
 }
 
-function createOtherToken3D(token: PlacedToken, isSelected: boolean): THREE.Group {
-  const g = new THREE.Group();
-  g.userData.tokenUid = token.uid;
-  const color = new THREE.Color(token.color || '#a83c32');
-
-  if (token.category === 'enemy') {
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.38, 0.43, 0.12, 16),
-      new THREE.MeshStandardMaterial({ color: isSelected ? 0x8f2424 : 0x3b1515, roughness: 0.6 })
-    );
-    base.position.y = 0.06;
-    g.add(base);
-
-    const body = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.3, 0),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.2 })
-    );
-    body.position.y = 0.5;
-    body.scale.set(1, 1.35, 1);
-    body.castShadow = true;
-    g.add(body);
-
-    if (token.elite) {
-      const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(0.3, 0.04, 8, 18),
-        new THREE.MeshBasicMaterial({ color: 0xf5c542 })
-      );
-      halo.rotation.x = Math.PI / 2;
-      halo.position.y = 1.0;
-      g.add(halo);
-    }
-  } else {
-    const gem = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.24, 0.08, 20),
-      new THREE.MeshStandardMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: isSelected ? 0.85 : 0.35,
-        roughness: 0.3,
-      })
-    );
-    gem.position.y = 0.42;
-    gem.castShadow = true;
-    g.add(gem);
-  }
-
-  if (isSelected) {
-    const selRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.45, 0.55, 24),
-      new THREE.MeshBasicMaterial({ color: 0xf5b942, side: THREE.DoubleSide })
-    );
-    selRing.rotation.x = -Math.PI / 2;
-    selRing.position.y = 0.05;
-    g.add(selRing);
-  }
-  return g;
-}
-
 export const Board3DView: React.FC<Board3DViewProps> = ({
   layer,
   selectedTileUid,
@@ -958,7 +856,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     const clickableFlagGroups: THREE.Object3D[] = [];
     const clickableOtherTokens: THREE.Object3D[] = [];
     const heroGroups = new Map<string, THREE.Group>();
-    const floatTokens: THREE.Object3D[] = [];
+    const animatedElements: AnimatedElementRef[] = [];
     const tileByUid = new Map<string, PlacedTile>();
 
     let sumX = 0;
@@ -1169,11 +1067,10 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         scene.add(hero3D);
         heroGroups.set(tok.uid, hero3D);
       } else {
-        const other3D = createOtherToken3D(tok, tok.uid === selectedTokenUid);
+        const other3D = createDetailedToken3D(tok, tok.uid === selectedTokenUid, animatedElements);
         other3D.position.set(tx, 0.14, tz);
         scene.add(other3D);
         clickableOtherTokens.push(other3D);
-        if (tok.category !== 'enemy') floatTokens.push(other3D);
       }
     }
 
@@ -1352,9 +1249,28 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       motePoints.position.y = Math.sin(elapsed * 0.5) * 0.12;
       motePoints.rotation.y = elapsed * 0.015;
 
-      for (const ft of floatTokens) {
-        ft.position.y = 0.14 + Math.sin(elapsed * 2.4) * 0.06;
-        ft.rotation.y += dt * 0.8;
+      // Animate all 3D battle & interaction elements (flames, rivers, mist, search, threat)
+      for (const el of animatedElements) {
+        if (el.kind === 'river' && el.mat) {
+          el.mat.uniforms.uTime.value = elapsed;
+        } else if (el.kind === 'flame') {
+          const flick = 0.88 + Math.sin(elapsed * 11 + el.phase) * 0.14 + Math.cos(elapsed * 17) * 0.08;
+          el.obj.scale.set(0.95 + flick * 0.08, flick, 0.95 + flick * 0.08);
+          el.obj.rotation.y = elapsed * 1.4;
+          if (el.light) el.light.intensity = 2.2 + flick * 1.1;
+        } else if (el.kind === 'mist') {
+          el.obj.rotation.y = elapsed * 0.18 + el.phase;
+          el.obj.position.y = Math.sin(elapsed * 0.9 + el.phase) * 0.06;
+        } else if (el.kind === 'float') {
+          el.obj.position.y = el.baseY + Math.sin(elapsed * 2.4 + el.phase) * 0.09;
+          el.obj.rotation.z = elapsed * 0.9;
+        } else if (el.kind === 'pulse') {
+          el.obj.position.y = el.baseY + Math.sin(elapsed * 3.0 + el.phase) * 0.08;
+          el.obj.rotation.z = elapsed * 1.1;
+          const s = 1.0 + Math.sin(elapsed * 4.2 + el.phase) * 0.08;
+          el.obj.scale.set(s, s, s);
+          if (el.light) el.light.intensity = 1.5 + Math.sin(elapsed * 4.2 + el.phase) * 0.7;
+        }
       }
 
       heroGroups.forEach((hg, uid) => {

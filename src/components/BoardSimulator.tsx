@@ -1685,6 +1685,68 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 parchment-panel gold-border-glow rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-center gap-2.5 shadow-2xl max-w-[92%]">
             <span className="font-display font-bold text-sm text-amber-200">{selectedToken.label}</span>
 
+            {/* Rotation & nudge controls for Battle Terrains / Tokens (walls, rivers, tables, barrels, etc.) */}
+            {selectedToken.category !== 'hero' && (
+              <>
+                <div className="w-px h-5 bg-stone-700" />
+                <div className="flex items-center gap-1 text-xs">
+                  <button
+                    onClick={() =>
+                      updateToken(selectedToken.uid, (t) => ({
+                        ...t,
+                        rotation: ((((t.rotation ?? 0) - 45) % 360) + 360) % 360,
+                      }))
+                    }
+                    className="px-2 py-1 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
+                    title="Pivoter -45°"
+                  >
+                    -45°
+                  </button>
+                  <button
+                    onClick={() =>
+                      updateToken(selectedToken.uid, (t) => ({
+                        ...t,
+                        rotation: (((t.rotation ?? 0) + 90) % 360 + 360) % 360,
+                      }))
+                    }
+                    className="flex items-center gap-1 px-2 py-1 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
+                    title="Pivoter +90° (aligner sur la ligne blanche)"
+                  >
+                    <RotateCw className="w-3 h-3" />
+                    +90°
+                  </button>
+                  {is3D && (
+                    <div className="flex items-center gap-0.5 ml-1" title="Déplacer en 3D">
+                      <button
+                        onClick={() => updateToken(selectedToken.uid, (t) => ({ ...t, x: t.x - 25 }))}
+                        className="p-1 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
+                      >
+                        <ArrowLeft className="w-3 h-3" />
+                      </button>
+                      <button
+                        onClick={() => updateToken(selectedToken.uid, (t) => ({ ...t, y: t.y - 25 }))}
+                        className="p-1 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
+                      >
+                        <ArrowUp className="w-3 h-3" />
+                      </button>
+                      <button
+                        onClick={() => updateToken(selectedToken.uid, (t) => ({ ...t, y: t.y + 25 }))}
+                        className="p-1 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
+                      >
+                        <ArrowDown className="w-3 h-3" />
+                      </button>
+                      <button
+                        onClick={() => updateToken(selectedToken.uid, (t) => ({ ...t, x: t.x + 25 }))}
+                        className="p-1 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
+                      >
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
             {selectedToken.category === 'enemy' && (
               <>
                 <div className="w-px h-5 bg-stone-700" />

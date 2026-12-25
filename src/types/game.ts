@@ -218,6 +218,7 @@ export interface PlacedToken {
   label: string;
   x: number; // world coordinates (px)
   y: number; // world coordinates (px)
+  rotation?: number; // degrees for rectangular terrains (wall, river, table, barrels, log, elevation)
   color: string;
   icon?: string;
   /** Enemy specific fields */

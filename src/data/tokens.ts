@@ -9,29 +9,34 @@ export interface InteractionTokenTemplate {
 }
 
 export const INTERACTION_TOKENS: InteractionTokenTemplate[] = [
-  { id: 'explore', label: 'Exploration', short: 'EXP', color: '#d4a64a', emoji: '🧭' },
-  { id: 'search', label: 'Fouille', short: 'FOU', color: '#4da3c4', emoji: '🔍' },
-  { id: 'threat', label: 'Menace', short: 'MEN', color: '#c94a3c', emoji: '🔥' },
-  { id: 'person', label: 'Personne', short: 'PER', color: '#5fa876', emoji: '👤' },
-  { id: 'darkness', label: 'Ténèbres', short: 'TÉN', color: '#5c4b8a', emoji: '🌑' },
-  { id: 'objective', label: 'Lieu / Objectif', short: 'OBJ', color: '#e0b84c', emoji: '🚩' },
+  { id: 'search', label: 'Recherche', short: 'REC', color: '#4da3c4', emoji: '👁️' },
+  { id: 'threat', label: 'Menace', short: 'MEN', color: '#d93829', emoji: '💥' },
+  { id: 'person_elf', label: 'Elfe (sans arc)', short: 'ELF', color: '#5fa876', emoji: '🧝' },
+  { id: 'person_elf_bow', label: 'Elfe (avec arc)', short: 'ARC', color: '#3f8a58', emoji: '🏹' },
+  { id: 'person_hobbit', label: 'Hobbit', short: 'HOB', color: '#8f9e46', emoji: '🦶' },
+  { id: 'person_man', label: 'Homme barbu', short: 'HOM', color: '#7a6348', emoji: '🧔' },
+  { id: 'difficult', label: 'Sol accidenté', short: 'ACC', color: '#d49a38', emoji: '⚠️' },
+  { id: 'explore', label: 'Découverte', short: 'DÉC', color: '#829c46', emoji: '🧭' },
 ];
 
 export const TERRAIN_TOKENS: InteractionTokenTemplate[] = [
-  { id: 'bush', label: 'Buisson', short: 'BUI', color: '#3b7346', emoji: '🌿' },
-  { id: 'boulder', label: 'Rocher', short: 'ROC', color: '#78726a', emoji: '🪨' },
-  { id: 'fire', label: 'Feu / Brasier', short: 'FEU', color: '#d96b27', emoji: '🔥' },
-  { id: 'pit', label: 'Fosse / Gouffre', short: 'FOS', color: '#36323d', emoji: '🕳️' },
-  { id: 'stream', label: 'Ruisseau', short: 'RUI', color: '#3d82a3', emoji: '🌊' },
-  { id: 'barrier', label: 'Barrière / Palissade', short: 'BAR', color: '#8f6942', emoji: '🚧' },
-  { id: 'wall', label: 'Mur / Rempart', short: 'MUR', color: '#6b655c', emoji: '🧱' },
-  { id: 'statue', label: 'Statue', short: 'STA', color: '#9c9586', emoji: '🗿' },
-  { id: 'table', label: 'Table', short: 'TAB', color: '#8c5d36', emoji: '🪵' },
-  { id: 'barrel', label: 'Tonneau', short: 'TON', color: '#a36e3b', emoji: '🛢️' },
-  { id: 'rubble', label: 'Décombres', short: 'DÉC', color: '#70685f', emoji: '⛰️' },
-  { id: 'trench', label: 'Tranchée', short: 'TRA', color: '#5c4936', emoji: '⛏️' },
-  { id: 'bridge', label: 'Pont', short: 'PON', color: '#856c52', emoji: '🌉' },
+  // Terrains 50% de case combat (grands modèles 3D)
+  { id: 'rubble', label: 'Décombres', short: 'DÉC', color: '#706356', emoji: '⛰️' },
   { id: 'web', label: 'Toile d’Araignée', short: 'TOI', color: '#9994a8', emoji: '🕸️' },
+  { id: 'mist', label: 'Brume', short: 'BRU', color: '#d8d4c8', emoji: '🌫️' },
+  { id: 'bush', label: 'Buisson', short: 'BUI', color: '#3b7346', emoji: '🌿' },
+  { id: 'pit', label: 'Gouffre', short: 'GOU', color: '#2b2d38', emoji: '🕳️' },
+  { id: 'fire', label: 'Foyer / Feu', short: 'FOY', color: '#e06924', emoji: '🔥' },
+  { id: 'boulder', label: 'Rocher', short: 'ROC', color: '#8a8680', emoji: '🪨' },
+  { id: 'statue', label: 'Statue', short: 'STA', color: '#9c9586', emoji: '🗿' },
+  // Terrains rectangulaires 20% × 50% de case combat
+  { id: 'log', label: 'Bûche', short: 'BÛC', color: '#755330', emoji: '🪵' },
+  { id: 'elevation', label: 'Élévation', short: 'ÉLÉ', color: '#7a6d56', emoji: '🗻' },
+  { id: 'table', label: 'Table', short: 'TAB', color: '#8c5d36', emoji: '🪑' },
+  { id: 'barrel', label: 'Tonneaux', short: 'TON', color: '#a36e3b', emoji: '🛢️' },
+  // Terrains bordure 100% × 10% (sur la ligne blanche entre 2 cases)
+  { id: 'wall', label: 'Mur (jointure)', short: 'MUR', color: '#8a7f70', emoji: '🧱' },
+  { id: 'stream', label: 'Rivière (jointure)', short: 'RIV', color: '#2b7ba8', emoji: '🌊' },
 ];
 
 export const ENEMY_CATALOG: EnemyTemplate[] = [

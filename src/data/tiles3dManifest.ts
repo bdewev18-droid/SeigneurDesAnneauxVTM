@@ -4121,5 +4121,11 @@ export const TILES_3D_MANIFEST: Record<string, Tile3DInfo> = {
     "flagV": 0.5,
     "hasWater": false,
     "props": []
+  },
+  "C1B": {
+    "flagU": 0.5,
+    "flagV": 0.5,
+    "hasWater": false,
+    "props": []
   }
 };

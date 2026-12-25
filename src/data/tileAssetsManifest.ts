@@ -10824,5 +10824,11 @@ export const BUILTIN_TILE_ASSETS: Record<string, BuiltinTileAsset> = {
     "w": 931,
     "h": 955,
     "edges": []
+  },
+  "C1B": {
+    "src": "./assets/tiles/C1B.webp",
+    "w": 931,
+    "h": 955,
+    "edges": []
   }
 };
