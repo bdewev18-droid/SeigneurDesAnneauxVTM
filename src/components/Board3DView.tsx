@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Footprints, Sparkles, RotateCcw, X, Trees, Eye } from 'lucide-react';
 import { BoardLayerState, PlacedTile, PlacedToken } from '../types/game';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
@@ -611,6 +612,44 @@ function tileCenter2D(tile: PlacedTile): { x: number; y: number; w: number; h: n
 }
 
 const miniatureTexLoader = new THREE.TextureLoader();
+const gltfLoader = new GLTFLoader();
+const cachedGlbModels = new Map<string, Promise<THREE.Group | null>>();
+
+function loadMiniGlb(slug: string, targetHeight = 1.78): Promise<THREE.Group | null> {
+  const key = `${slug}:${targetHeight}`;
+  const existing = cachedGlbModels.get(key);
+  if (existing) return existing;
+  const url = `./assets/models/${slug}.glb`;
+  const p = new Promise<THREE.Group | null>((resolve) => {
+    gltfLoader.load(
+      url,
+      (gltf) => {
+        const root = gltf.scene;
+        const box = new THREE.Box3().setFromObject(root);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        const s = targetHeight / Math.max(size.y, 0.001);
+        root.scale.setScalar(s);
+        root.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+        root.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+          }
+        });
+        const wrapper = new THREE.Group();
+        wrapper.add(root);
+        resolve(wrapper);
+      },
+      undefined,
+      () => resolve(null)
+    );
+  });
+  cachedGlbModels.set(key, p);
+  return p;
+}
 
 /**
  * Option 1: Watertight Welded Double-Sided 3D Painted Miniature on a classic 3D tabletop base!
@@ -737,6 +776,18 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   body.name = 'animBody';
   group.add(body);
 
+  // Normalize hero slug for automatic 360° GLB loading (public/assets/models/<slug>.glb)
+  const glbSlug = isGandalf
+    ? 'gandalf'
+    : isCalamente
+    ? 'calamente'
+    : isRenerien
+    ? 'renerien'
+    : token.templateId.toLowerCase().replace(/[^a-z0-9_]/g, '');
+  const glbHeight = isGandalf ? 1.88 : isCalamente ? 1.38 : 1.76;
+  const fallbackWrap = new THREE.Group();
+  body.add(fallbackWrap);
+
   if (isGandalf) {
     const sculpted = createSculptedMiniature3D(
       './assets/miniatures/gandalf_front.webp',
@@ -745,7 +796,7 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
       1.85,
       512 / 640
     );
-    body.add(sculpted);
+    fallbackWrap.add(sculpted);
 
     const staffLight = new THREE.PointLight(0x9be7ff, 1.35, 4.2);
     staffLight.position.set(-0.36, 1.75, 0.16);
@@ -758,7 +809,7 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
       1.42,
       1.0
     );
-    body.add(sculpted);
+    fallbackWrap.add(sculpted);
   } else if (isRenerien) {
     const sculpted = createSculptedMiniature3D(
       './assets/miniatures/renerien_front.webp',
@@ -767,7 +818,7 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
       1.78,
       512 / 640
     );
-    body.add(sculpted);
+    fallbackWrap.add(sculpted);
   } else {
     const base = new THREE.Mesh(
       new THREE.CylinderGeometry(0.4, 0.46, 0.12, 24),
@@ -776,7 +827,7 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
     base.position.y = 0.06;
     base.castShadow = true;
     base.receiveShadow = true;
-    group.add(base);
+    fallbackWrap.add(base);
 
     const heroColor = new THREE.Color(token.color || '#3e7a52');
     const cloak = new THREE.Mesh(
@@ -785,7 +836,7 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
     );
     cloak.position.y = 0.5;
     cloak.castShadow = true;
-    body.add(cloak);
+    fallbackWrap.add(cloak);
 
     const head = new THREE.Mesh(
       new THREE.SphereGeometry(0.14, 14, 12),
@@ -793,7 +844,7 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
     );
     head.position.y = 1.02;
     head.castShadow = true;
-    body.add(head);
+    fallbackWrap.add(head);
 
     const crown = new THREE.Mesh(
       new THREE.TorusGeometry(0.13, 0.024, 8, 16),
@@ -801,7 +852,17 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
     );
     crown.rotation.x = Math.PI / 2;
     crown.position.y = 1.12;
-    body.add(crown);
+    fallbackWrap.add(crown);
+  }
+
+  // If a real 360° .glb exists in public/assets/models/<slug>.glb, seamlessly swap it in!
+  if (glbSlug) {
+    loadMiniGlb(glbSlug, glbHeight).then((glbModel) => {
+      if (glbModel) {
+        body.remove(fallbackWrap);
+        body.add(glbModel.clone(true));
+      }
+    });
   }
 
   return group;
