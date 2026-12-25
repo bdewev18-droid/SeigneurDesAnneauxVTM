@@ -613,56 +613,62 @@ function tileCenter2D(tile: PlacedTile): { x: number; y: number; w: number; h: n
 const miniatureTexLoader = new THREE.TextureLoader();
 
 /**
- * Option 1: Sculpted Double-Sided 3D Painted Miniature on a real 3D tabletop base!
- * Reusable for all 50+ heroes and monsters (ultra-light ~75 KB per figure, 0 quota!).
+ * Option 1: Watertight Welded Double-Sided 3D Painted Miniature with Articulated Walking Legs!
+ * - Front & back silhouettes are welded at z=0 (zero gap / zero seam tear!)
+ * - No plastic base — stands directly on the terrain with articulated 3D striding boots!
  */
 function createSculptedMiniature3D(
   frontUrl: string,
   backUrl: string,
   depthUrl: string,
-  height = 1.85,
+  height = 1.72,
   aspect = 512 / 640
 ): THREE.Group {
   const g = new THREE.Group();
 
-  // 1. Real 3D Tabletop Miniature Base (black rim + cracked earth + 3D stone & grass tuft)
-  const rim = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.52, 0.13, 24),
-    new THREE.MeshStandardMaterial({ color: 0x1a1918, roughness: 0.65, metalness: 0.25 })
+  // 1. Soft natural ground contact shadow (NO plastic base!)
+  const shadowDisk = new THREE.Mesh(
+    new THREE.CircleGeometry(0.46, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x050605,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+    })
   );
-  rim.position.y = 0.065;
-  rim.castShadow = true;
-  rim.receiveShadow = true;
-  g.add(rim);
+  shadowDisk.rotation.x = -Math.PI / 2;
+  shadowDisk.position.y = 0.02;
+  g.add(shadowDisk);
 
-  const earth = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.44, 0.44, 0.03, 24),
-    new THREE.MeshStandardMaterial({ color: 0x7c5c3e, roughness: 0.95 })
-  );
-  earth.position.y = 0.135;
-  earth.receiveShadow = true;
-  g.add(earth);
+  // 2. Articulated 3D Legs & Leather Boots underneath the robe hem (swing when walking!)
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x35373b, roughness: 0.9 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x4f3522, roughness: 0.85 });
 
-  const rock = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(0.11, 0),
-    new THREE.MeshStandardMaterial({ color: 0x7f8387, roughness: 0.9, flatShading: true })
-  );
-  rock.scale.set(1.2, 0.75, 1.0);
-  rock.position.set(0.24, 0.17, 0.14);
-  rock.castShadow = true;
-  g.add(rock);
+  const makeLeg = (name: string, xOff: number) => {
+    const hip = new THREE.Group();
+    hip.name = name;
+    hip.position.set(xOff, 0.36, 0);
 
-  const grass = new THREE.Mesh(
-    new THREE.ConeGeometry(0.09, 0.14, 6),
-    new THREE.MeshStandardMaterial({ color: 0x7a8a2e, roughness: 0.92, flatShading: true })
-  );
-  grass.position.set(-0.24, 0.20, 0.18);
-  g.add(grass);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.28, 8), legMat);
+    shin.position.y = -0.14;
+    shin.castShadow = true;
+    hip.add(shin);
 
-  // 2. Sculpted Double-Sided 3D Relief Figure
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.21), bootMat);
+    boot.position.set(0, -0.30, 0.045);
+    boot.castShadow = true;
+    hip.add(boot);
+
+    return hip;
+  };
+
+  g.add(makeLeg('leftLeg', -0.12));
+  g.add(makeLeg('rightLeg', 0.12));
+
+  // 3. Watertight Welded Double-Sided 3D Relief Torso/Body (meets cleanly at z = 0 around entire silhouette!)
   const w = height * aspect;
   const h = height;
-  const centerY = 0.14 + h / 2;
+  const centerY = 0.22 + h / 2;
 
   const frontTex = miniatureTexLoader.load(frontUrl);
   frontTex.colorSpace = THREE.SRGBColorSpace;
@@ -674,26 +680,25 @@ function createSculptedMiniature3D(
 
   const depthTex = miniatureTexLoader.load(depthUrl);
 
-  // Front sculpted relief mesh (+Z displacement)
-  const frontGeo = new THREE.PlaneGeometry(w, h, 56, 72);
+  const frontGeo = new THREE.PlaneGeometry(w, h, 64, 80);
   const frontMat = new THREE.MeshStandardMaterial({
     map: frontTex,
     displacementMap: depthTex,
-    displacementScale: 0.26,
+    displacementScale: 0.20,
+    displacementBias: 0.0,
     transparent: true,
-    alphaTest: 0.42,
-    roughness: 0.76,
-    metalness: 0.06,
+    alphaTest: 0.45,
+    roughness: 0.78,
+    metalness: 0.05,
     side: THREE.FrontSide,
   });
   const frontMesh = new THREE.Mesh(frontGeo, frontMat);
-  frontMesh.position.set(0, centerY, 0.015);
+  frontMesh.position.set(0, centerY, 0);
   frontMesh.castShadow = true;
   frontMesh.receiveShadow = true;
   g.add(frontMesh);
 
-  // Back sculpted relief mesh (rotated 180° on Y, -Z displacement, mirrored depth UV!)
-  const backGeo = new THREE.PlaneGeometry(w, h, 56, 72);
+  const backGeo = new THREE.PlaneGeometry(w, h, 64, 80);
   const backDepthTex = miniatureTexLoader.load(depthUrl);
   backDepthTex.wrapS = THREE.RepeatWrapping;
   backDepthTex.repeat.x = -1;
@@ -702,32 +707,20 @@ function createSculptedMiniature3D(
   const backMat = new THREE.MeshStandardMaterial({
     map: backTex,
     displacementMap: backDepthTex,
-    displacementScale: 0.26,
+    displacementScale: 0.20,
+    displacementBias: 0.0,
     transparent: true,
-    alphaTest: 0.42,
-    roughness: 0.76,
-    metalness: 0.06,
+    alphaTest: 0.45,
+    roughness: 0.78,
+    metalness: 0.05,
     side: THREE.FrontSide,
   });
   const backMesh = new THREE.Mesh(backGeo, backMat);
   backMesh.rotation.y = Math.PI;
-  backMesh.position.set(0, centerY, -0.015);
+  backMesh.position.set(0, centerY, 0);
   backMesh.castShadow = true;
   backMesh.receiveShadow = true;
   g.add(backMesh);
-
-  // Solid dark core slice at z=0 so strict 90° side views have zero gap!
-  const coreMat = new THREE.MeshStandardMaterial({
-    map: frontTex,
-    color: 0x2a2c30,
-    transparent: true,
-    alphaTest: 0.45,
-    roughness: 0.9,
-    side: THREE.DoubleSide,
-  });
-  const coreMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), coreMat);
-  coreMesh.position.set(0, centerY, 0);
-  g.add(coreMesh);
 
   return g;
 }
@@ -1370,9 +1363,14 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
 
         const animBody = activeWalk.group.getObjectByName('animBody');
         if (animBody) {
-          const stride = Math.sin(elapsed * 14);
-          animBody.position.y = Math.abs(stride) * 0.13;
-          animBody.rotation.z = stride * 0.07;
+          const stride = Math.sin(elapsed * 13);
+          animBody.position.y = Math.abs(stride) * 0.10;
+          animBody.rotation.z = stride * 0.06;
+          animBody.rotation.x = 0.07; // slight natural forward lean while walking
+          const leftLeg = animBody.getObjectByName('leftLeg');
+          const rightLeg = animBody.getObjectByName('rightLeg');
+          if (leftLeg) leftLeg.rotation.x = stride * 0.65;
+          if (rightLeg) rightLeg.rotation.x = -stride * 0.65;
         }
         const staff = activeWalk.group.getObjectByName('wizardStaff');
         if (staff) staff.rotation.x = Math.sin(elapsed * 14) * 0.22;
@@ -1392,6 +1390,11 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           if (animBody) {
             animBody.position.y = 0;
             animBody.rotation.z = 0;
+            animBody.rotation.x = 0;
+            const leftLeg = animBody.getObjectByName('leftLeg');
+            const rightLeg = animBody.getObjectByName('rightLeg');
+            if (leftLeg) leftLeg.rotation.x = 0;
+            if (rightLeg) rightLeg.rotation.x = 0;
           }
           if (staff) staff.rotation.x = 0;
           const finished = activeWalk;
