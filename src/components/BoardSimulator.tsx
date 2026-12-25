@@ -30,6 +30,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Flag,
+  Check,
 } from 'lucide-react';
 import {
   CustomTileAsset,
@@ -96,6 +97,8 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const [activeSnapSeam, setActiveSnapSeam] = useState<{ x: number; y: number; angleDeg: number } | null>(null);
   const [is3D, setIs3D] = useState(true);
   const [pendingExplore, setPendingExplore] = useState<{ tileUid: string; heroName: string } | null>(null);
+  const [pendingPlacementUids, setPendingPlacementUids] = useState<string[]>([]);
+  const [returnTo3DAfterPlacement, setReturnTo3DAfterPlacement] = useState(false);
 
   const [customAssets, setCustomAssets] = useState<Record<string, CustomTileAsset>>({});
   const [manualScanKey, setManualScanKey] = useState('100A');
@@ -152,6 +155,9 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         } else if (e.key === 'Delete' || e.key === 'Backspace') {
           e.preventDefault();
           removeTile(selectedTileUid);
+        } else if (e.key === 'Enter' && pendingPlacementUids.length > 0) {
+          e.preventDefault();
+          confirmTilePlacement();
         }
       } else if (selectedTokenUid && (e.key === 'Delete' || e.key === 'Backspace')) {
         e.preventDefault();
@@ -182,11 +188,21 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     };
   };
 
+  const confirmTilePlacement = () => {
+    setPendingPlacementUids([]);
+    if (returnTo3DAfterPlacement) {
+      setIs3D(true);
+      setReturnTo3DAfterPlacement(false);
+    }
+  };
+
   const addTileToBoard = (code: string, side: 'A' | 'B' = 'A', worldPos?: { x: number; y: number }) => {
+    const comingFrom3D = is3D;
+    const isBatchPlacement = comingFrom3D || pendingPlacementUids.length > 0;
+
     let pos = worldPos;
     if (!pos) {
-      if (is3D && activeLayer.tiles.length > 0) {
-        // Place neatly offset next to the last tile so it's immediately visible in 3D!
+      if (isBatchPlacement && activeLayer.tiles.length > 0) {
         const last = activeLayer.tiles[activeLayer.tiles.length - 1];
         pos = {
           x: (last.gridX + 1.45) * CELL_SIZE + 140,
@@ -210,8 +226,8 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       gridY: Number(rawGridY.toFixed(3)),
       rotation: 0,
       locked: false,
-      // New tiles added in 3D arrive in Fog of War with their waving Exploration Flag!
-      explored: is3D ? false : true,
+      // New tiles added in 3D / placement mode arrive in Fog of War with their waving Exploration Flag!
+      explored: isBatchPlacement ? false : true,
     };
 
     const snapped = board.snapToGrid
@@ -226,6 +242,25 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     updateActiveLayer((layer) => ({ ...layer, tiles: [...layer.tiles, newTile] }));
     setSelectedTileUid(newTile.uid);
     setSelectedTokenUid(null);
+
+    // Switch to top-down 2D view for easy magnetic placement, then return to 3D on Validate!
+    if (comingFrom3D) {
+      setReturnTo3DAfterPlacement(true);
+      setIs3D(false);
+      // Center 2D viewport neatly on the new tile
+      const rect = canvasRef.current?.getBoundingClientRect();
+      const vw = rect ? rect.width : 900;
+      const vh = rect ? rect.height : 650;
+      const targetWorldX = newTile.gridX * CELL_SIZE + tileW / 2;
+      const targetWorldY = newTile.gridY * CELL_SIZE + tileH / 2;
+      setPan({
+        x: Math.round(vw / 2 - targetWorldX * zoom),
+        y: Math.round(vh / 2 - targetWorldY * zoom),
+      });
+    }
+    if (isBatchPlacement) {
+      setPendingPlacementUids((prev) => [...prev, newTile.uid]);
+    }
   };
 
   const rotateTile = (tileUid: string, delta = 60) => {
@@ -294,6 +329,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       ...layer,
       tiles: layer.tiles.filter((t) => t.uid !== tileUid),
     }));
+    setPendingPlacementUids((prev) => prev.filter((id) => id !== tileUid));
     if (selectedTileUid === tileUid) setSelectedTileUid(null);
   };
 
@@ -1487,9 +1523,43 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         </div>
         )}
 
+        {/* Top-Center 2D Placement Batch Validation Banner */}
+        {!is3D && pendingPlacementUids.length > 0 && (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2 rounded-2xl bg-emerald-950/95 border border-emerald-400/60 shadow-2xl text-xs text-emerald-50">
+            <span className="font-semibold">
+              Placement vue du dessus ({pendingPlacementUids.length} tuile
+              {pendingPlacementUids.length > 1 ? 's' : ''})
+            </span>
+            <span className="text-emerald-200/80 hidden sm:inline">
+              • Déplacez, pivotez ou cliquez une autre tuile pour grouper
+            </span>
+            <button
+              onClick={confirmTilePlacement}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs shadow-md transition cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" />
+              Valider {returnTo3DAfterPlacement ? '& retour 3D' : ''}
+            </button>
+          </div>
+        )}
+
         {/* Bottom Floating Selection Inspector (works in BOTH 2D & 3D!) */}
         {selectedTile && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 parchment-panel gold-border-glow rounded-2xl px-3.5 py-2 flex flex-wrap items-center justify-center gap-2 shadow-2xl max-w-[95%]">
+            {pendingPlacementUids.length > 0 && (
+              <>
+                <button
+                  onClick={confirmTilePlacement}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs shadow-lg transition cursor-pointer"
+                  title="Valider le placement et repasser en 3D (Entrée)"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  Valider
+                  {pendingPlacementUids.length > 1 ? ` (${pendingPlacementUids.length})` : ''}
+                </button>
+                <div className="w-px h-5 bg-stone-700" />
+              </>
+            )}
             <span className="font-display font-bold text-sm text-amber-200">
               Tuile {selectedTile.code}
               {selectedTile.side}

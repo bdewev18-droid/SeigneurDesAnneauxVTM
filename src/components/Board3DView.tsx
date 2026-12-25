@@ -64,29 +64,29 @@ const WATER_FRAGMENT_SHADER = `
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     vec3 halfVec = normalize(lightDir + viewDir);
 
-    float fresnel = pow(1.0 - max(dot(normal, viewDir), 0.0), 2.5);
-    float spec = pow(max(dot(normal, halfVec), 0.0), 32.0);
-    float caustic = 0.5 + 0.5 * sin(flowUv.x * 14.0 + h0 * 3.5 + uTime * 2.5);
+    float fresnel = pow(1.0 - max(dot(normal, viewDir), 0.0), 3.2);
+    float spec = pow(max(dot(normal, halfVec), 0.0), 68.0);
+    float caustic = 0.5 + 0.5 * sin(flowUv.x * 12.0 + h0 * 3.0 + uTime * 2.2);
 
-    vec3 deepColor = vec3(0.08, 0.26, 0.42);
-    vec3 shallowColor = vec3(0.20, 0.52, 0.64);
-    vec3 skyReflect = vec3(0.70, 0.88, 0.96);
-    vec3 sunGlint = vec3(1.0, 0.96, 0.82);
+    vec3 deepColor = vec3(0.05, 0.14, 0.21);
+    vec3 shallowColor = vec3(0.11, 0.24, 0.31);
+    vec3 skyReflect = vec3(0.32, 0.46, 0.54);
+    vec3 sunGlint = vec3(0.88, 0.84, 0.72);
 
     vec3 col = mix(shallowColor, deepColor, smoothstep(0.15, 0.72, mask));
-    col += vec3(0.08, 0.18, 0.22) * caustic * 0.55;
-    col = mix(col, skyReflect, fresnel * 0.52);
-    col += sunGlint * spec * 1.25;
+    col += vec3(0.04, 0.09, 0.12) * caustic * 0.28;
+    col = mix(col, skyReflect, fresnel * 0.24);
+    col += sunGlint * spec * 0.36;
 
-    float foamEdge = smoothstep(0.08, 0.28, mask) * (1.0 - smoothstep(0.28, 0.55, mask));
-    float foamWave = 0.55 + 0.45 * sin(vWorldPos.x * 18.0 + vWorldPos.z * 14.0 + uTime * 3.5);
-    col = mix(col, vec3(0.90, 0.96, 0.98), foamEdge * foamWave * 0.62);
+    float foamEdge = smoothstep(0.08, 0.25, mask) * (1.0 - smoothstep(0.25, 0.48, mask));
+    float foamWave = 0.55 + 0.45 * sin(vWorldPos.x * 16.0 + vWorldPos.z * 13.0 + uTime * 2.8);
+    col = mix(col, vec3(0.45, 0.56, 0.60), foamEdge * foamWave * 0.22);
 
     if (uFogged > 0.5) {
       col *= 0.25;
     }
 
-    float alpha = smoothstep(0.08, 0.28, mask) * 0.88;
+    float alpha = smoothstep(0.08, 0.28, mask) * 0.86;
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -297,6 +297,19 @@ const ROCK_GEO = new THREE.DodecahedronGeometry(0.18, 0);
 const TRUNK_MAT = new THREE.MeshStandardMaterial({ color: 0x4b3522, roughness: 0.92 });
 const TRUNK_FOG_MAT = new THREE.MeshStandardMaterial({ color: 0x201d19, roughness: 0.95 });
 
+const HOUSE_WALL_MAT = new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 0.88 });
+const HOUSE_WALL_FOG_MAT = new THREE.MeshStandardMaterial({ color: 0x3a3731, roughness: 0.95 });
+const HOUSE_TIMBER_MAT = new THREE.MeshStandardMaterial({ color: 0x3b2616, roughness: 0.92 });
+const HOUSE_STONE_MAT = new THREE.MeshStandardMaterial({ color: 0x625d55, roughness: 0.94 });
+const HOUSE_WINDOW_MAT = new THREE.MeshStandardMaterial({
+  color: 0xffd27a,
+  emissive: 0xffa733,
+  emissiveIntensity: 0.95,
+  roughness: 0.3,
+});
+const ELVEN_MARBLE_MAT = new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.55, metalness: 0.08 });
+const ELVEN_MARBLE_FOG_MAT = new THREE.MeshStandardMaterial({ color: 0x454442, roughness: 0.8 });
+
 function createSceneryProp3D(
   prop: SceneryProp,
   planeW: number,
@@ -304,19 +317,18 @@ function createSceneryProp3D(
   isFog: boolean,
   swayingTrees: Array<{ obj: THREE.Object3D; phase: number; amp: number }>
 ): THREE.Group {
-  const [u, v, type, sc, hexColor] = prop;
+  const [u, v, type, sc, hexColor, rotRad = 0] = prop;
   const g = new THREE.Group();
   const lx = (u - 0.5) * planeW;
   const lz = (v - 0.5) * planeH;
   g.position.set(lx, 0.14, lz);
-  g.rotation.y = (u * 17.3 + v * 31.7) % (Math.PI * 2);
+  g.rotation.y = rotRad || ((u * 17.3 + v * 31.7) % (Math.PI * 2));
 
   const baseColor = new THREE.Color(hexColor);
   if (isFog) {
     baseColor.multiplyScalar(0.26);
-  } else {
-    // Slightly enrich saturation & warmth so 3D canopies pop like hand-painted miniatures!
-    baseColor.offsetHSL(0, 0.08, 0.04);
+  } else if (type !== 'h' && type !== 'e') {
+    baseColor.offsetHSL(0, 0.06, 0.03);
   }
   const mat = new THREE.MeshStandardMaterial({
     color: baseColor,
@@ -324,17 +336,146 @@ function createSceneryProp3D(
     flatShading: true,
   });
 
+  if (type === 'h') {
+    // 3D Middle-earth Half-Timbered Village House (Bree / Shire style!)
+    const s = sc * 0.92;
+    const wallMat = isFog ? HOUSE_WALL_FOG_MAT : HOUSE_WALL_MAT;
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: baseColor,
+      roughness: 0.88,
+      flatShading: true,
+    });
+
+    // Stone foundation plinth
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.68 * s, 0.14 * s, 0.52 * s), HOUSE_STONE_MAT);
+    plinth.position.y = 0.07 * s;
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    g.add(plinth);
+
+    // Cream plaster main body
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.62 * s, 0.42 * s, 0.46 * s), wallMat);
+    body.position.y = 0.34 * s;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+
+    // Dark timber corner beams & horizontal crossbeam
+    const beamH = new THREE.Mesh(new THREE.BoxGeometry(0.65 * s, 0.045 * s, 0.49 * s), HOUSE_TIMBER_MAT);
+    beamH.position.y = 0.36 * s;
+    g.add(beamH);
+    const beamTop = new THREE.Mesh(new THREE.BoxGeometry(0.65 * s, 0.045 * s, 0.49 * s), HOUSE_TIMBER_MAT);
+    beamTop.position.y = 0.54 * s;
+    g.add(beamTop);
+
+    // Pitched triangular gable roof (4-sided cone rotated 45deg, stretched along X)
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.46 * s, 0.42 * s, 4), roofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1.16, 1.0, 0.90);
+    roof.position.y = 0.74 * s;
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    g.add(roof);
+
+    // Stone chimney
+    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.11 * s, 0.36 * s, 0.11 * s), HOUSE_STONE_MAT);
+    chimney.position.set(0.18 * s, 0.78 * s, -0.10 * s);
+    chimney.castShadow = true;
+    g.add(chimney);
+
+    // Warm glowing medieval windows (dimmed if fogged)
+    if (!isFog) {
+      const win1 = new THREE.Mesh(new THREE.PlaneGeometry(0.10 * s, 0.12 * s), HOUSE_WINDOW_MAT);
+      win1.position.set(-0.14 * s, 0.34 * s, 0.235 * s);
+      g.add(win1);
+      const win2 = new THREE.Mesh(new THREE.PlaneGeometry(0.10 * s, 0.12 * s), HOUSE_WINDOW_MAT);
+      win2.position.set(0.14 * s, 0.34 * s, 0.235 * s);
+      g.add(win2);
+      const winBack = new THREE.Mesh(new THREE.PlaneGeometry(0.11 * s, 0.12 * s), HOUSE_WINDOW_MAT);
+      winBack.rotation.y = Math.PI;
+      winBack.position.set(0, 0.34 * s, -0.235 * s);
+      g.add(winBack);
+    }
+    return g;
+  }
+
+  if (type === 'e') {
+    // 3D Elven Pavilion / Gazebo (tile 300A!)
+    const s = sc * 1.02;
+    const marbleMat = isFog ? ELVEN_MARBLE_FOG_MAT : ELVEN_MARBLE_MAT;
+
+    // Stepped circular white marble dais
+    const step1 = new THREE.Mesh(new THREE.CylinderGeometry(0.62 * s, 0.68 * s, 0.08 * s, 16), marbleMat);
+    step1.position.y = 0.04 * s;
+    step1.castShadow = true;
+    step1.receiveShadow = true;
+    g.add(step1);
+
+    const step2 = new THREE.Mesh(new THREE.CylinderGeometry(0.50 * s, 0.55 * s, 0.08 * s, 16), marbleMat);
+    step2.position.y = 0.12 * s;
+    step2.castShadow = true;
+    g.add(step2);
+
+    // 6 slender white Elven columns in a ring
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.036 * s, 0.044 * s, 0.62 * s, 8), marbleMat);
+      col.position.set(Math.cos(a) * 0.42 * s, 0.46 * s, Math.sin(a) * 0.42 * s);
+      col.castShadow = true;
+      g.add(col);
+    }
+
+    // Ring entablature
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42 * s, 0.045 * s, 8, 18), marbleMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.76 * s;
+    g.add(ring);
+
+    // Graceful pointed Elven lattice dome (wireframe-accented + translucent inner shell)
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.43 * s, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.MeshStandardMaterial({
+        color: isFog ? 0x454442 : 0xebe4d8,
+        roughness: 0.45,
+        wireframe: true,
+      })
+    );
+    dome.scale.set(1, 1.42, 1);
+    dome.position.y = 0.74 * s;
+    g.add(dome);
+
+    const domeInner = new THREE.Mesh(
+      new THREE.SphereGeometry(0.40 * s, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.MeshStandardMaterial({
+        color: isFog ? 0x303030 : 0xdad2c4,
+        roughness: 0.6,
+        transparent: true,
+        opacity: 0.55,
+      })
+    );
+    domeInner.scale.set(1, 1.38, 1);
+    domeInner.position.y = 0.74 * s;
+    g.add(domeInner);
+
+    if (!isFog) {
+      const elvenGlow = new THREE.PointLight(0xd9f0ff, 1.2, 3.2);
+      elvenGlow.position.y = 0.52 * s;
+      g.add(elvenGlow);
+    }
+    return g;
+  }
+
   if (type === 'r') {
     const rock = new THREE.Mesh(ROCK_GEO, mat);
-    rock.scale.set(sc * 1.15, sc * 0.85, sc * 0.95);
-    rock.position.y = 0.1 * sc;
+    rock.scale.set(sc * 0.95, sc * 0.72, sc * 0.85);
+    rock.position.y = 0.08 * sc;
     rock.rotation.set(u * 3.1, v * 5.2, u * 1.7);
     rock.castShadow = true;
     rock.receiveShadow = true;
     g.add(rock);
   } else if (type === 'p') {
-    // Tall stylized pine/conifer with 3 layered boughs
-    const s = sc * 1.18;
+    // Refined stylized pine/conifer
+    const s = sc * 0.82;
     const trunk = new THREE.Mesh(TRUNK_GEO, isFog ? TRUNK_FOG_MAT : TRUNK_MAT);
     trunk.position.y = 0.17 * s;
     trunk.scale.setScalar(s);
@@ -361,10 +502,10 @@ function createSceneryProp3D(
     canopy.add(t3);
 
     g.add(canopy);
-    swayingTrees.push({ obj: canopy, phase: u * 19 + v * 23, amp: 0.032 });
+    swayingTrees.push({ obj: canopy, phase: u * 19 + v * 23, amp: 0.028 });
   } else {
-    // Lush Middle-earth oak or autumn tree (multi-puff organic crown)
-    const s = sc * 1.12;
+    // Refined Middle-earth oak or autumn tree
+    const s = sc * 0.78;
     const trunk = new THREE.Mesh(TRUNK_GEO, isFog ? TRUNK_FOG_MAT : TRUNK_MAT);
     trunk.position.y = 0.16 * s;
     trunk.scale.setScalar(s);
