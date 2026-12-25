@@ -1451,17 +1451,17 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         </div>
       )}
 
-      {/* Subtle Bottom-Right 3D Controls (doesn't overlap tile selection bar!) */}
-      <div className="absolute top-16 right-3 z-20 flex flex-col items-end gap-1.5">
+      {/* Compact Top-Right 3D Controls (clean icons on mobile, full labels on sm+) */}
+      <div className="absolute top-14 sm:top-16 right-2.5 sm:right-3 z-20 flex flex-col items-end gap-1.5">
         {walkingStatus && (
           <div className="px-3 py-1 rounded-lg bg-black/80 border border-amber-400/50 text-xs text-amber-200 font-semibold">
             {walkingStatus}
           </div>
         )}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 sm:gap-1.5">
           <button
             onClick={() => setShowDioramaProps((v) => !v)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold shadow-lg transition cursor-pointer ${
+            className={`flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1.5 rounded-xl border text-xs font-semibold shadow-lg transition cursor-pointer ${
               showDioramaProps
                 ? 'bg-emerald-950/90 border-emerald-500/50 text-emerald-100'
                 : 'bg-stone-950/90 border-stone-700 text-stone-400 hover:text-stone-200'
@@ -1469,23 +1469,24 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
             title="Afficher ou masquer les arbres et rochers 3D"
           >
             <Trees className="w-3.5 h-3.5 text-emerald-400" />
-            Décors 3D
+            <span className="hidden sm:inline">Décors 3D</span>
           </button>
           <button
             onClick={handleToggleCameraDistance}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-950/90 hover:bg-stone-800 border border-amber-500/35 text-stone-100 text-xs font-semibold shadow-lg transition cursor-pointer"
+            className="flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1.5 rounded-xl bg-stone-950/90 hover:bg-stone-800 border border-amber-500/35 text-stone-100 text-xs font-semibold shadow-lg transition cursor-pointer"
             title="Alterner entre vue immersion proche et vue table globale"
           >
             <Eye className="w-3.5 h-3.5 text-amber-300" />
-            {isCloseCamera ? 'Vue Table' : 'Vue Proche'}
+            <span className="hidden sm:inline">{isCloseCamera ? 'Vue Table' : 'Vue Proche'}</span>
           </button>
           {onLoadDemoScene && (
             <button
               onClick={onLoadDemoScene}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-950/90 hover:bg-amber-950/60 border border-amber-500/40 text-amber-100 text-xs font-semibold shadow-lg transition cursor-pointer"
+              className="flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1.5 rounded-xl bg-stone-950/90 hover:bg-amber-950/60 border border-amber-500/40 text-amber-100 text-xs font-semibold shadow-lg transition cursor-pointer"
+              title="Charger la scène démo 3D"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              Scène démo 3D
+              <span className="hidden sm:inline">Scène démo 3D</span>
             </button>
           )}
           <button

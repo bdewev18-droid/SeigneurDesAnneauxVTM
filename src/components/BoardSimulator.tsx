@@ -83,7 +83,9 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const { board, party } = session;
   const activeLayer = board.activeMap === 'journey' ? board.journey : board.battle;
 
-  const [paletteOpen, setPaletteOpen] = useState(!compact);
+  const [paletteOpen, setPaletteOpen] = useState(
+    () => !compact && (typeof window !== 'undefined' ? window.innerWidth >= 768 : true)
+  );
   const [paletteTab, setPaletteTab] = useState<PaletteTab>('tiles');
   const [searchQuery, setSearchQuery] = useState('');
   const [expansionFilter, setExpansionFilter] = useState<ExpansionId | 'all'>('all');
@@ -277,6 +279,9 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     if (isBatchPlacement) {
       setPendingPlacementUids((prev) => [...prev, newTile.uid]);
     }
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setPaletteOpen(false);
+    }
   };
 
   const rotateTile = (tileUid: string, delta = 60) => {
@@ -388,6 +393,9 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     setSelectedTileUid(null);
     if (comingFrom3D || pendingPlacementUids.length > 0) {
       enter2DPlacementMode(placed.x, placed.y, placed.uid);
+    }
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setPaletteOpen(false);
     }
   };
 
@@ -675,9 +683,14 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
   return (
     <div className="relative flex h-full min-h-0 w-full overflow-hidden bg-[#0e120e] select-none">
-      {/* Left Collapsible Palette */}
+      {/* Left Collapsible Palette — slide-over drawer on mobile, docked sidebar on md+ */}
       {paletteOpen && (
-        <aside className="w-72 sm:w-80 shrink-0 h-full min-h-0 border-r border-amber-500/20 bg-[#121612]/95 flex flex-col z-20">
+        <>
+          <div
+            onClick={() => setPaletteOpen(false)}
+            className="md:hidden fixed inset-0 top-14 z-30 bg-black/65 backdrop-blur-[2px]"
+          />
+          <aside className="fixed md:static top-14 bottom-0 left-0 z-40 md:z-20 w-[84vw] max-w-[320px] md:w-80 shrink-0 md:h-full min-h-0 border-r border-amber-500/20 bg-[#121612]/98 flex flex-col shadow-2xl md:shadow-none">
           {/* Palette Tabs */}
           <div className="grid grid-cols-4 border-b border-stone-800 bg-stone-950/60 p-1 gap-1">
             {[
@@ -1078,55 +1091,58 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             )}
           </div>
         </aside>
+        </>
       )}
 
       {/* Main Board Canvas */}
       <div className="relative flex-1 min-w-0 min-h-0 h-full overflow-hidden">
         {/* Top Floating Controls */}
-        <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-          <div className="flex items-center gap-1.5 pointer-events-auto">
+        <div className="absolute top-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-1.5 pointer-events-none">
+          <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto min-w-0">
             <button
               onClick={() => setPaletteOpen((o) => !o)}
-              className="p-2 rounded-xl bg-stone-950/90 border border-amber-500/30 text-amber-200 hover:bg-stone-900 shadow-lg transition"
+              className="p-2 rounded-xl bg-stone-950/90 border border-amber-500/30 text-amber-200 hover:bg-stone-900 shadow-lg transition shrink-0"
               title={paletteOpen ? 'Masquer la palette' : 'Ouvrir la palette'}
             >
               {paletteOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
             </button>
 
             {/* Switch Journey vs Battle Map */}
-            <div className="flex items-center bg-stone-950/90 border border-amber-500/30 rounded-xl p-1 shadow-lg">
+            <div className="flex items-center bg-stone-950/90 border border-amber-500/30 rounded-xl p-0.5 sm:p-1 shadow-lg shrink-0">
               <button
                 onClick={() =>
                   onUpdateSession((s) => ({ ...s, board: { ...s.board, activeMap: 'journey' } }))
                 }
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition ${
+                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium transition whitespace-nowrap ${
                   board.activeMap === 'journey'
                     ? 'bg-amber-600/30 text-amber-100 border border-amber-400/40'
                     : 'text-stone-400 hover:text-stone-200'
                 }`}
               >
-                <MapIcon className="w-3.5 h-3.5" />
-                Voyage ({board.journey.tiles.length})
+                <MapIcon className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden xs:inline sm:inline">Voyage</span>
+                <span>({board.journey.tiles.length})</span>
               </button>
               <button
                 onClick={() =>
                   onUpdateSession((s) => ({ ...s, board: { ...s.board, activeMap: 'battle' } }))
                 }
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition ${
+                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium transition whitespace-nowrap ${
                   board.activeMap === 'battle'
                     ? 'bg-red-600/30 text-red-100 border border-red-400/40'
                     : 'text-stone-400 hover:text-stone-200'
                 }`}
               >
-                <Swords className="w-3.5 h-3.5" />
-                Combat ({board.battle.tiles.length})
+                <Swords className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden xs:inline sm:inline">Combat</span>
+                <span>({board.battle.tiles.length})</span>
               </button>
             </div>
             {/* Switch 2D Flat <-> 3D Living Diorama */}
-            <div className="flex items-center bg-stone-950/90 border border-amber-500/35 rounded-xl p-1 shadow-lg">
+            <div className="flex items-center bg-stone-950/90 border border-amber-500/35 rounded-xl p-0.5 sm:p-1 shadow-lg shrink-0">
               <button
                 onClick={() => setIs3D(false)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer ${
                   !is3D
                     ? 'bg-amber-600/35 text-amber-100 border border-amber-400/50'
                     : 'text-stone-400 hover:text-stone-200'
@@ -1136,21 +1152,25 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
               </button>
               <button
                 onClick={() => setIs3D(true)}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer ${
                   is3D
                     ? 'bg-emerald-600/35 text-emerald-100 border border-emerald-400/50'
                     : 'text-stone-400 hover:text-stone-200'
                 }`}
                 title="Passer en vue 3D animée"
               >
-                <Box className="w-3.5 h-3.5" />
+                <Box className="w-3.5 h-3.5 hidden sm:inline" />
                 3D
               </button>
             </div>
           </div>
 
-          {/* Right Toolbar: Grid / Snap / Lock / Zoom */}
-          <div className="flex items-center gap-1 bg-stone-950/90 border border-amber-500/30 rounded-xl p-1 shadow-lg pointer-events-auto">
+          {/* Right Toolbar: Grid / Snap / Lock / Zoom (hidden on mobile in 3D so zero overlap!) */}
+          <div
+            className={`${
+              is3D ? 'hidden md:flex' : 'flex'
+            } items-center gap-0.5 sm:gap-1 bg-stone-950/90 border border-amber-500/30 rounded-xl p-0.5 sm:p-1 shadow-lg pointer-events-auto shrink-0`}
+          >
             <button
               onClick={() =>
                 onUpdateSession((s) => ({ ...s, board: { ...s.board, showGrid: !s.board.showGrid } }))

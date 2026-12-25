@@ -82,65 +82,71 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 h-14 border-b border-amber-500/20 bg-[#0d100d]/95 backdrop-blur-md px-3 sm:px-4 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-40 h-14 border-b border-amber-500/20 bg-[#0d100d]/95 backdrop-blur-md px-2 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-2">
         {/* Left: Brand & Back Home */}
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <button
             onClick={onGoHome}
-            className="flex items-center gap-2.5 px-2 py-1 rounded-lg hover:bg-amber-500/10 transition text-left"
+            className="flex items-center gap-2 px-1 sm:px-2 py-1 rounded-lg hover:bg-amber-500/10 transition text-left min-w-0"
             title={lang === 'en' ? 'Back to Home' : "Retour à l'accueil"}
           >
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-500/30 to-amber-900/40 border border-amber-400/50 flex items-center justify-center text-amber-300 font-display font-bold text-sm shrink-0">
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-500/30 to-amber-900/40 border border-amber-400/50 flex items-center justify-center text-amber-300 font-display font-bold text-xs sm:text-sm shrink-0">
               VTM
             </div>
-            <div className="leading-tight truncate">
+            <div className="leading-tight min-w-0 hidden sm:block">
               <div className="font-display text-sm font-bold text-amber-200 tracking-wide truncate">
                 {lang === 'en' ? 'Middle-earth' : 'Terre du Milieu'}
               </div>
               {view === 'board' && session && (
-                <div className="text-[11px] text-stone-400 truncate max-w-[220px]">
+                <div className="text-[11px] text-stone-400 truncate max-w-[200px]">
                   {session.campaignName} • {lang === 'en' ? 'Chapter' : 'Chapitre'} {currentChapter}/{TOTAL_CHAPTERS}
                 </div>
               )}
             </div>
+            {view === 'board' && session && (
+              <span className="sm:hidden text-[11px] font-bold text-amber-200 whitespace-nowrap">
+                Ch.{currentChapter}/{TOTAL_CHAPTERS}
+              </span>
+            )}
           </button>
 
           {view === 'board' && (
             <button
               onClick={onGoHome}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-stone-700/70 text-stone-300 hover:text-amber-200 hover:border-amber-500/40 text-xs transition"
+              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-stone-700/70 text-stone-300 hover:text-amber-200 hover:border-amber-500/40 text-xs transition shrink-0"
               title={lang === 'en' ? 'Home & Stories' : 'Accueil & Histoires'}
             >
               <Home className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{lang === 'en' ? 'Home' : 'Accueil'}</span>
+              <span className="hidden md:inline">{lang === 'en' ? 'Home' : 'Accueil'}</span>
             </button>
           )}
         </div>
 
         {/* Center: Chapter Progress + "Terminer le chapitre" button (Board view only) */}
         {view === 'board' && session && onCompleteChapter && (
-          <div className="flex items-center gap-2">
-            <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-lg bg-stone-900/90 border border-stone-700/80 text-xs text-stone-200">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-lg bg-stone-900/90 border border-stone-700/80 text-xs text-stone-200">
               <span className="font-display font-bold text-amber-200">
                 {lang === 'en' ? 'Chapter' : 'Chapitre'} {currentChapter}/{TOTAL_CHAPTERS}
               </span>
             </div>
             {isCompleted ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-500/45 text-emerald-200 text-xs font-semibold">
-                <Trophy className="w-3.5 h-3.5" />
-                {lang === 'en' ? 'Story Completed' : 'Histoire terminée'}
+              <span className="inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-500/45 text-emerald-200 text-[11px] sm:text-xs font-semibold whitespace-nowrap">
+                <Trophy className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">{lang === 'en' ? 'Story Completed' : 'Histoire terminée'}</span>
+                <span className="sm:hidden">Terminée</span>
               </span>
             ) : (
               <button
                 onClick={onCompleteChapter}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-400/55 text-amber-100 text-xs font-semibold transition cursor-pointer"
+                className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-400/55 text-amber-100 text-[11px] sm:text-xs font-semibold transition cursor-pointer whitespace-nowrap"
               >
                 {isFinalChapter ? (
-                  <Trophy className="w-3.5 h-3.5 text-amber-300" />
+                  <Trophy className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 ) : (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-300" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 )}
-                <span>
+                <span className="hidden sm:inline">
                   {isFinalChapter
                     ? lang === 'en'
                       ? 'Finish Story'
@@ -149,13 +155,16 @@ export const TopBar: React.FC<TopBarProps> = ({
                     ? 'Complete Chapter'
                     : 'Terminer le chapitre'}
                 </span>
+                <span className="sm:hidden">
+                  {isFinalChapter ? 'Fin' : 'Fin Ch.'}
+                </span>
               </button>
             )}
           </div>
         )}
 
         {/* Right: Language Switcher + Cloud Status + Google Auth */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Language Toggle FR / EN */}
           <div className="flex items-center bg-stone-900 border border-stone-700/80 rounded-lg p-0.5 text-[11px] font-bold">
             <button
