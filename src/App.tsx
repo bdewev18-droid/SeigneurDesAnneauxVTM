@@ -13,11 +13,13 @@ import {
   loadLocalSessions,
   saveActiveSessionId,
   saveLocalSessions,
+  uid,
 } from './lib/gameFactory';
 import { TopBar } from './components/TopBar';
 import { HomeScreen } from './components/HomeScreen';
 import { BoardSimulator } from './components/BoardSimulator';
 import { Language, loadLanguage, saveLanguage } from './lib/i18n';
+import { buildChapterStartingTiles, TOTAL_CHAPTERS } from './data/chapterPresets';
 
 export function App() {
   const [view, setView] = useState<'home' | 'board'>('home');
@@ -150,16 +152,68 @@ export function App() {
     }
   };
 
-  const handleUpdateSessionById = (id: string, updater: (s: GameSession) => GameSession) => {
-    let updatedRef: GameSession | null = null;
-    setSessions((prev) =>
-      prev.map((s) => {
-        if (s.id !== id) return s;
-        updatedRef = { ...updater(s), updatedAt: new Date().toISOString() };
-        return updatedRef;
-      })
+  const handleCompleteChapter = () => {
+    if (!activeSession) return;
+    const currentChapter = activeSession.chapter ?? 1;
+
+    if (currentChapter >= TOTAL_CHAPTERS) {
+      const ok = confirm(
+        lang === 'en'
+          ? `Finish "${activeSession.campaignName}" (Chapter ${TOTAL_CHAPTERS}/${TOTAL_CHAPTERS})?`
+          : `Terminer l'histoire « ${activeSession.campaignName} » (Chapitre ${TOTAL_CHAPTERS}/${TOTAL_CHAPTERS}) ?`
+      );
+      if (!ok) return;
+      handleUpdateSession((s) => ({
+        ...s,
+        chapter: TOTAL_CHAPTERS,
+        status: 'completed',
+      }));
+      setView('home');
+      return;
+    }
+
+    const nextChapter = currentChapter + 1;
+    const ok = confirm(
+      lang === 'en'
+        ? `Complete Chapter ${currentChapter} and open Chapter ${nextChapter}/${TOTAL_CHAPTERS}? The board will reset for the new chapter.`
+        : `Terminer le chapitre ${currentChapter} et ouvrir le chapitre ${nextChapter}/${TOTAL_CHAPTERS} ? Le plateau sera réinitialisé pour le nouveau chapitre.`
     );
-    if (updatedRef) scheduleCloudSync(updatedRef);
+    if (!ok) return;
+
+    const { activeMap, journeyTiles, battleTiles } = buildChapterStartingTiles(
+      activeSession.campaignId,
+      nextChapter
+    );
+
+    const freshHeroTokens = activeSession.party.map((h, idx) => ({
+      uid: uid(),
+      category: 'hero' as const,
+      templateId: h.heroId,
+      label: h.name,
+      x: 100 + idx * 54,
+      y: 100,
+      color: h.color,
+      heroUid: h.uid,
+    }));
+
+    handleUpdateSession((s) => ({
+      ...s,
+      chapter: nextChapter,
+      round: 1,
+      status: 'in_progress',
+      board: {
+        ...s.board,
+        activeMap,
+        journey: {
+          tiles: journeyTiles,
+          tokens: activeMap === 'journey' ? freshHeroTokens : [],
+        },
+        battle: {
+          tiles: battleTiles,
+          tokens: activeMap === 'battle' ? freshHeroTokens : [],
+        },
+      },
+    }));
   };
 
   return (
@@ -172,6 +226,7 @@ export function App() {
         view={view}
         onGoHome={() => setView('home')}
         session={activeSession}
+        onCompleteChapter={handleCompleteChapter}
         user={user}
         syncStatus={syncStatus}
         lastSyncResult={lastSyncResult}
@@ -185,7 +240,6 @@ export function App() {
           onOpenSession={handleOpenSession}
           onCreateSession={handleCreateSession}
           onDeleteSession={handleDeleteSession}
-          onUpdateSessionById={handleUpdateSessionById}
           lang={lang}
         />
       ) : (

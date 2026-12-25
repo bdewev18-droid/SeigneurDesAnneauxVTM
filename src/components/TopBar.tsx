@@ -9,15 +9,19 @@ import {
   AlertTriangle,
   Copy,
   Check,
+  CheckCircle2,
+  Trophy,
 } from 'lucide-react';
 import { GameSession } from '../types/game';
 import { CloudSyncResult, isSupabaseConfigured, signInWithGoogle, signOutGoogle } from '../lib/supabase';
 import { Language } from '../lib/i18n';
+import { TOTAL_CHAPTERS } from '../data/chapterPresets';
 
 interface TopBarProps {
   view: 'home' | 'board';
   onGoHome: () => void;
   session: GameSession | null;
+  onCompleteChapter?: () => void;
   user: User | null;
   syncStatus: 'local' | 'syncing' | 'synced' | 'error';
   lastSyncResult: CloudSyncResult | null;
@@ -43,6 +47,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   view,
   onGoHome,
   session,
+  onCompleteChapter,
   user,
   syncStatus,
   lastSyncResult,
@@ -52,6 +57,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [authLoading, setAuthLoading] = useState(false);
   const [showSqlModal, setShowSqlModal] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
+
+  const currentChapter = session?.chapter ?? 1;
+  const isFinalChapter = currentChapter >= TOTAL_CHAPTERS;
+  const isCompleted = session?.status === 'completed';
 
   const handleSignIn = async () => {
     try {
@@ -89,8 +98,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                 {lang === 'en' ? 'Middle-earth' : 'Terre du Milieu'}
               </div>
               {view === 'board' && session && (
-                <div className="text-[11px] text-stone-400 truncate max-w-[200px]">
-                  {session.campaignName} • {lang === 'en' ? 'Ch.' : 'Ch.'} {session.chapter ?? 1}
+                <div className="text-[11px] text-stone-400 truncate max-w-[220px]">
+                  {session.campaignName} • {lang === 'en' ? 'Chapter' : 'Chapitre'} {currentChapter}/{TOTAL_CHAPTERS}
                 </div>
               )}
             </div>
@@ -107,6 +116,43 @@ export const TopBar: React.FC<TopBarProps> = ({
             </button>
           )}
         </div>
+
+        {/* Center: Chapter Progress + "Terminer le chapitre" button (Board view only) */}
+        {view === 'board' && session && onCompleteChapter && (
+          <div className="flex items-center gap-2">
+            <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-lg bg-stone-900/90 border border-stone-700/80 text-xs text-stone-200">
+              <span className="font-display font-bold text-amber-200">
+                {lang === 'en' ? 'Chapter' : 'Chapitre'} {currentChapter}/{TOTAL_CHAPTERS}
+              </span>
+            </div>
+            {isCompleted ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-500/45 text-emerald-200 text-xs font-semibold">
+                <Trophy className="w-3.5 h-3.5" />
+                {lang === 'en' ? 'Story Completed' : 'Histoire terminée'}
+              </span>
+            ) : (
+              <button
+                onClick={onCompleteChapter}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-400/55 text-amber-100 text-xs font-semibold transition cursor-pointer"
+              >
+                {isFinalChapter ? (
+                  <Trophy className="w-3.5 h-3.5 text-amber-300" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-300" />
+                )}
+                <span>
+                  {isFinalChapter
+                    ? lang === 'en'
+                      ? 'Finish Story'
+                      : "Terminer l'histoire"
+                    : lang === 'en'
+                    ? 'Complete Chapter'
+                    : 'Terminer le chapitre'}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Right: Language Switcher + Cloud Status + Google Auth */}
         <div className="flex items-center gap-2">
