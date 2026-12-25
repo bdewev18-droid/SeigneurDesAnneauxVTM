@@ -196,6 +196,22 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     }
   };
 
+  /** Automatically switch to top-down 2D view centered on (worldX, worldY) for accurate placement/rotation */
+  const enter2DPlacementMode = (worldX: number, worldY: number, itemUid: string) => {
+    if (is3D) {
+      setReturnTo3DAfterPlacement(true);
+      setIs3D(false);
+      const rect = canvasRef.current?.getBoundingClientRect();
+      const vw = rect ? rect.width : 900;
+      const vh = rect ? rect.height : 650;
+      setPan({
+        x: Math.round(vw / 2 - worldX * zoom),
+        y: Math.round(vh / 2 - worldY * zoom),
+      });
+    }
+    setPendingPlacementUids((prev) => (prev.includes(itemUid) ? prev : [...prev, itemUid]));
+  };
+
   const addTileToBoard = (code: string, side: 'A' | 'B' = 'A', worldPos?: { x: number; y: number }) => {
     const comingFrom3D = is3D;
     const isBatchPlacement = comingFrom3D || pendingPlacementUids.length > 0;
@@ -264,12 +280,21 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   };
 
   const rotateTile = (tileUid: string, delta = 60) => {
+    const target = activeLayer.tiles.find((t) => t.uid === tileUid);
     updateActiveLayer((layer) => ({
       ...layer,
       tiles: layer.tiles.map((t) =>
         t.uid === tileUid ? { ...t, rotation: (((t.rotation + delta) % 360) + 360) % 360 } : t
       ),
     }));
+    if (is3D && target) {
+      const dims = getTileWorldDimensions(target.code, target.side);
+      enter2DPlacementMode(
+        target.gridX * CELL_SIZE + (dims ? dims.width / 2 : CELL_SIZE),
+        target.gridY * CELL_SIZE + (dims ? dims.height / 2 : CELL_SIZE),
+        target.uid
+      );
+    }
   };
 
   const flipTile = (tileUid: string) => {
@@ -334,18 +359,36 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   };
 
   const spawnToken = (token: Omit<PlacedToken, 'uid' | 'x' | 'y'>, worldPos?: { x: number; y: number }) => {
-    const pos = worldPos || getViewportCenterWorld();
-    const jitterX = worldPos ? 0 : (Math.random() - 0.5) * 40;
-    const jitterY = worldPos ? 0 : (Math.random() - 0.5) * 40;
+    const comingFrom3D = is3D;
+    let pos = worldPos;
+    if (!pos) {
+      if (comingFrom3D && activeLayer.tiles.length > 0) {
+        // Place neatly near the center of the active/last tile so it's immediately visible in 2D placement!
+        const last = activeLayer.tiles[activeLayer.tiles.length - 1];
+        const dims = getTileWorldDimensions(last.code, last.side);
+        pos = {
+          x: last.gridX * CELL_SIZE + (dims ? dims.width / 2 : CELL_SIZE),
+          y: last.gridY * CELL_SIZE + (dims ? dims.height / 2 : CELL_SIZE),
+        };
+      } else {
+        pos = getViewportCenterWorld();
+      }
+    }
+    const jitterX = worldPos ? 0 : (Math.random() - 0.5) * 30;
+    const jitterY = worldPos ? 0 : (Math.random() - 0.5) * 30;
     const placed: PlacedToken = {
       ...token,
       uid: uid(),
       x: Math.round(pos.x + jitterX),
       y: Math.round(pos.y + jitterY),
+      rotation: 0,
     };
     updateActiveLayer((layer) => ({ ...layer, tokens: [...layer.tokens, placed] }));
     setSelectedTokenUid(placed.uid);
     setSelectedTileUid(null);
+    if (comingFrom3D || pendingPlacementUids.length > 0) {
+      enter2DPlacementMode(placed.x, placed.y, placed.uid);
+    }
   };
 
   const updateToken = (tokenUid: string, updater: (t: PlacedToken) => PlacedToken) => {
@@ -1493,27 +1536,68 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 );
               }
 
-              // Interaction or Terrain token
+              // Interaction or Terrain token — proportional 2D shapes matching Battle Map case sizes!
+              const tid = token.templateId.toLowerCase();
+              const rot = token.rotation ?? 0;
+              const isBorderLine = tid === 'wall' || tid === 'stream'; // 100% x 10% of battle case (200 x 26px)
+              const isRectProp = tid === 'log' || tid === 'elevation' || tid === 'table' || tid === 'barrel'; // 50% x 20% (102 x 42px)
+              const isRoundLarge =
+                tid === 'rubble' ||
+                tid === 'web' ||
+                tid === 'mist' ||
+                tid === 'bush' ||
+                tid === 'pit' ||
+                tid === 'fire' ||
+                tid === 'boulder' ||
+                tid === 'statue'; // 50% of battle case (98 x 98px)
+              const isDifficult = tid === 'difficult';
+
+              const shapeW = isBorderLine ? 200 : isRectProp ? 104 : isRoundLarge ? 96 : isDifficult ? 74 : 44;
+              const shapeH = isBorderLine ? 26 : isRectProp ? 42 : isRoundLarge ? 96 : isDifficult ? 74 : 44;
+
               return (
                 <div
                   key={token.uid}
                   onPointerDown={(e) => handleTokenPointerDown(e, token)}
                   style={{ left: token.x, top: token.y, transform: 'translate(-50%, -50%)' }}
-                  className={`absolute z-15 cursor-grab active:cursor-grabbing flex flex-col items-center ${
-                    isSelected ? 'scale-110' : ''
-                  } transition-transform`}
+                  className={`absolute ${
+                    isBorderLine ? 'z-30' : 'z-20'
+                  } cursor-grab active:cursor-grabbing flex flex-col items-center`}
                 >
                   <div
-                    style={{ backgroundColor: `${token.color}dd` }}
-                    className={`w-10 h-10 ${
-                      token.category === 'terrain' ? 'rounded-lg' : 'rounded-full'
-                    } border-2 flex items-center justify-center text-lg shadow-lg ${
-                      isSelected ? 'border-amber-300 ring-4 ring-amber-400/35' : 'border-black/50'
+                    style={{
+                      width: shapeW,
+                      height: shapeH,
+                      transform: `rotate(${rot}deg)`,
+                      background:
+                        tid === 'stream'
+                          ? 'linear-gradient(90deg, #1b5e85 0%, #2a83b5 35%, #1d6b96 70%, #2b89bd 100%)'
+                          : tid === 'wall'
+                          ? 'repeating-linear-gradient(90deg, #8f8475 0px, #8f8475 18px, #595148 18px, #595148 21px)'
+                          : `${token.color}d8`,
+                    }}
+                    className={`${
+                      isBorderLine || isRectProp ? 'rounded-md' : 'rounded-full'
+                    } border-2 flex items-center justify-center gap-1 text-base shadow-xl transition-shadow ${
+                      isSelected
+                        ? 'border-amber-300 ring-4 ring-amber-400/45'
+                        : tid === 'stream'
+                        ? 'border-sky-300/70'
+                        : tid === 'wall'
+                        ? 'border-stone-300/60'
+                        : isDifficult
+                        ? 'border-amber-400/90'
+                        : 'border-black/60'
                     }`}
                   >
-                    {token.icon || '●'}
+                    <span className="drop-shadow">{token.icon || '●'}</span>
+                    {(isBorderLine || isRectProp) && (
+                      <span className="text-[10px] font-bold text-white drop-shadow uppercase tracking-wide">
+                        {token.label.split(' ')[0]}
+                      </span>
+                    )}
                   </div>
-                  <span className="mt-0.5 px-1.5 py-0.5 rounded bg-black/75 text-[9px] text-stone-200 whitespace-nowrap">
+                  <span className="mt-0.5 px-1.5 py-0.5 rounded bg-black/75 text-[9px] text-stone-200 whitespace-nowrap pointer-events-none">
                     {token.label}
                   </span>
                 </div>
@@ -1527,11 +1611,11 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         {!is3D && pendingPlacementUids.length > 0 && (
           <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2 rounded-2xl bg-emerald-950/95 border border-emerald-400/60 shadow-2xl text-xs text-emerald-50">
             <span className="font-semibold">
-              Placement vue du dessus ({pendingPlacementUids.length} tuile
+              Placement vue du dessus ({pendingPlacementUids.length} élément
               {pendingPlacementUids.length > 1 ? 's' : ''})
             </span>
             <span className="text-emerald-200/80 hidden sm:inline">
-              • Déplacez, pivotez ou cliquez une autre tuile pour grouper
+              • Déplacez, pivotez ou cliquez un autre élément pour grouper
             </span>
             <button
               onClick={confirmTilePlacement}
@@ -1568,32 +1652,20 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             {is3D && (
               <>
                 <div className="w-px h-5 bg-stone-700" />
-                <div className="flex items-center gap-0.5" title="Déplacer la tuile en 3D (aimantation active)">
-                  <button
-                    onClick={() => nudgeTile(selectedTile.uid, -0.25, 0)}
-                    className="p-1.5 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
-                  >
-                    <ArrowLeft className="w-3 h-3" />
-                  </button>
-                  <button
-                    onClick={() => nudgeTile(selectedTile.uid, 0, -0.25)}
-                    className="p-1.5 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
-                  >
-                    <ArrowUp className="w-3 h-3" />
-                  </button>
-                  <button
-                    onClick={() => nudgeTile(selectedTile.uid, 0, 0.25)}
-                    className="p-1.5 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
-                  >
-                    <ArrowDown className="w-3 h-3" />
-                  </button>
-                  <button
-                    onClick={() => nudgeTile(selectedTile.uid, 0.25, 0)}
-                    className="p-1.5 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
-                  >
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
-                </div>
+                <button
+                  onClick={() => {
+                    const dims = getTileWorldDimensions(selectedTile.code, selectedTile.side);
+                    enter2DPlacementMode(
+                      selectedTile.gridX * CELL_SIZE + (dims ? dims.width / 2 : CELL_SIZE),
+                      selectedTile.gridY * CELL_SIZE + (dims ? dims.height / 2 : CELL_SIZE),
+                      selectedTile.uid
+                    );
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-amber-600/30 hover:bg-amber-600/50 border border-amber-400/50 text-amber-100 text-xs font-semibold transition cursor-pointer"
+                  title="Passer en vue du dessus 2D pour déplacer et aimanter la tuile"
+                >
+                  Déplacer (2D)
+                </button>
               </>
             )}
             <div className="w-px h-5 bg-stone-700" />
@@ -1683,66 +1755,65 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
         {selectedToken && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 parchment-panel gold-border-glow rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-center gap-2.5 shadow-2xl max-w-[92%]">
+            {pendingPlacementUids.length > 0 && (
+              <>
+                <button
+                  onClick={confirmTilePlacement}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs shadow-lg transition cursor-pointer"
+                  title="Valider le placement et repasser en 3D (Entrée)"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  Valider
+                  {pendingPlacementUids.length > 1 ? ` (${pendingPlacementUids.length})` : ''}
+                </button>
+                <div className="w-px h-5 bg-stone-700" />
+              </>
+            )}
             <span className="font-display font-bold text-sm text-amber-200">{selectedToken.label}</span>
 
-            {/* Rotation & nudge controls for Battle Terrains / Tokens (walls, rivers, tables, barrels, etc.) */}
+            {/* Move & Rotation controls — automatically switch to top-down 2D view when clicked from 3D! */}
             {selectedToken.category !== 'hero' && (
               <>
                 <div className="w-px h-5 bg-stone-700" />
-                <div className="flex items-center gap-1 text-xs">
+                <div className="flex items-center gap-1.5 text-xs">
+                  {is3D && (
+                    <button
+                      onClick={() =>
+                        enter2DPlacementMode(selectedToken.x, selectedToken.y, selectedToken.uid)
+                      }
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-600/30 hover:bg-amber-600/50 border border-amber-400/50 text-amber-100 font-semibold transition cursor-pointer"
+                      title="Passer en vue du dessus 2D pour déplacer librement"
+                    >
+                      Déplacer (2D)
+                    </button>
+                  )}
                   <button
-                    onClick={() =>
+                    onClick={() => {
                       updateToken(selectedToken.uid, (t) => ({
                         ...t,
                         rotation: ((((t.rotation ?? 0) - 45) % 360) + 360) % 360,
-                      }))
-                    }
-                    className="px-2 py-1 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
+                      }));
+                      if (is3D) enter2DPlacementMode(selectedToken.x, selectedToken.y, selectedToken.uid);
+                    }}
+                    className="px-2 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-stone-200 cursor-pointer"
                     title="Pivoter -45°"
                   >
                     -45°
                   </button>
                   <button
-                    onClick={() =>
+                    onClick={() => {
                       updateToken(selectedToken.uid, (t) => ({
                         ...t,
                         rotation: (((t.rotation ?? 0) + 90) % 360 + 360) % 360,
-                      }))
-                    }
-                    className="flex items-center gap-1 px-2 py-1 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
+                      }));
+                      if (is3D) enter2DPlacementMode(selectedToken.x, selectedToken.y, selectedToken.uid);
+                    }}
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-stone-100 font-semibold cursor-pointer"
                     title="Pivoter +90° (aligner sur la ligne blanche)"
                   >
-                    <RotateCw className="w-3 h-3" />
+                    <RotateCw className="w-3.5 h-3.5" />
                     +90°
                   </button>
-                  {is3D && (
-                    <div className="flex items-center gap-0.5 ml-1" title="Déplacer en 3D">
-                      <button
-                        onClick={() => updateToken(selectedToken.uid, (t) => ({ ...t, x: t.x - 25 }))}
-                        className="p-1 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
-                      >
-                        <ArrowLeft className="w-3 h-3" />
-                      </button>
-                      <button
-                        onClick={() => updateToken(selectedToken.uid, (t) => ({ ...t, y: t.y - 25 }))}
-                        className="p-1 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
-                      >
-                        <ArrowUp className="w-3 h-3" />
-                      </button>
-                      <button
-                        onClick={() => updateToken(selectedToken.uid, (t) => ({ ...t, y: t.y + 25 }))}
-                        className="p-1 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
-                      >
-                        <ArrowDown className="w-3 h-3" />
-                      </button>
-                      <button
-                        onClick={() => updateToken(selectedToken.uid, (t) => ({ ...t, x: t.x + 25 }))}
-                        className="p-1 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
-                      >
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
-                    </div>
-                  )}
                 </div>
               </>
             )}

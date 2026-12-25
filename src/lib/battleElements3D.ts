@@ -846,36 +846,44 @@ export function createDetailedToken3D(
       }
     }
   }
-  // --- 8. BORDER 100% x 10% TERRAINS (4.0 x 0.45 — sits right on the white line between 2 spaces!) ---
+  // --- 8. BORDER 100% x 10% TERRAINS (4.0 x 0.45 — sits right ON TOP of the white line between 2 spaces!) ---
   else if (tid === 'wall') {
     // P12 Mur (100% case length = 4.0, 10% width = 0.44, H = 1.25)
     const stoneA = new THREE.MeshStandardMaterial({ color: 0x998f80, roughness: 0.94, flatShading: true });
     const stoneB = new THREE.MeshStandardMaterial({ color: 0x7c7366, roughness: 0.96, flatShading: true });
-    const core = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.10, 0.40), stoneB);
-    core.position.y = 0.55;
+    const core = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.16, 0.42), stoneB);
+    core.position.y = 0.64;
     core.castShadow = true;
     core.receiveShadow = true;
+    core.renderOrder = 5;
     g.add(core);
 
     // Individual protruding masonry stones & top battlements
     for (let i = 0; i < 9; i++) {
       const sx = -1.78 + i * 0.445;
       const topStone = new THREE.Mesh(
-        new THREE.BoxGeometry(0.36, 0.22 + (i % 2) * 0.14, 0.44),
+        new THREE.BoxGeometry(0.36, 0.24 + (i % 2) * 0.14, 0.46),
         i % 2 === 0 ? stoneA : stoneB
       );
-      topStone.position.set(sx, 1.16, 0);
+      topStone.position.set(sx, 1.26, 0);
       topStone.castShadow = true;
+      topStone.renderOrder = 5;
       g.add(topStone);
     }
   } else if (tid === 'stream') {
-    // P11 Rivière (100% case length = 4.0, 10% width = 0.48, animated flowing water!)
+    // P11 Rivière (100% case length = 4.0, 10% width = 0.48, sits cleanly ABOVE the white dividing line!)
     const bankMat = new THREE.MeshStandardMaterial({ color: 0x7d6b52, roughness: 0.94 });
+    const bedMat = new THREE.MeshStandardMaterial({ color: 0x102838, roughness: 0.9 });
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.18, 0.48), bedMat);
+    bed.position.y = 0.15;
+    bed.renderOrder = 4;
+    g.add(bed);
     for (const sz of [-0.24, 0.24]) {
-      const bank = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.26, 0.10), bankMat);
-      bank.position.set(0, 0.13, sz);
+      const bank = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.28, 0.10), bankMat);
+      bank.position.set(0, 0.22, sz);
       bank.castShadow = true;
       bank.receiveShadow = true;
+      bank.renderOrder = 5;
       g.add(bank);
     }
     const streamMat = new THREE.ShaderMaterial({
@@ -886,9 +894,10 @@ export function createDetailedToken3D(
     });
     const waterStrip = new THREE.Mesh(new THREE.PlaneGeometry(3.98, 0.40, 32, 6), streamMat);
     waterStrip.rotation.x = -Math.PI / 2;
-    waterStrip.position.y = 0.20;
+    waterStrip.position.y = 0.30;
+    waterStrip.renderOrder = 6;
     g.add(waterStrip);
-    animatedRefs.push({ kind: 'river', obj: waterStrip, mat: streamMat, baseY: 0.20, phase });
+    animatedRefs.push({ kind: 'river', obj: waterStrip, mat: streamMat, baseY: 0.30, phase });
   }
   // --- FALLBACK FOR ANY OTHER TOKEN ---
   else {
