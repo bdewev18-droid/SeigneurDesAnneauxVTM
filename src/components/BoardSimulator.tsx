@@ -25,6 +25,11 @@ import {
   Eye,
   EyeOff,
   Box,
+  ArrowUp,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  Flag,
 } from 'lucide-react';
 import {
   CustomTileAsset,
@@ -89,7 +94,8 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const [dragState, setDragState] = useState<DragState>(null);
   const [isDropHover, setIsDropHover] = useState(false);
   const [activeSnapSeam, setActiveSnapSeam] = useState<{ x: number; y: number; angleDeg: number } | null>(null);
-  const [is3D, setIs3D] = useState(false);
+  const [is3D, setIs3D] = useState(true);
+  const [pendingExplore, setPendingExplore] = useState<{ tileUid: string; heroName: string } | null>(null);
 
   const [customAssets, setCustomAssets] = useState<Record<string, CustomTileAsset>>({});
   const [manualScanKey, setManualScanKey] = useState('100A');
@@ -177,7 +183,19 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   };
 
   const addTileToBoard = (code: string, side: 'A' | 'B' = 'A', worldPos?: { x: number; y: number }) => {
-    const pos = worldPos || getViewportCenterWorld();
+    let pos = worldPos;
+    if (!pos) {
+      if (is3D && activeLayer.tiles.length > 0) {
+        // Place neatly offset next to the last tile so it's immediately visible in 3D!
+        const last = activeLayer.tiles[activeLayer.tiles.length - 1];
+        pos = {
+          x: (last.gridX + 1.45) * CELL_SIZE + 140,
+          y: (last.gridY + 0.35) * CELL_SIZE + 110,
+        };
+      } else {
+        pos = getViewportCenterWorld();
+      }
+    }
     const dims = getTileWorldDimensions(code, side);
     const tileW = dims ? dims.width : CELL_SIZE * 2;
     const tileH = dims ? dims.height : CELL_SIZE * 2;
@@ -192,6 +210,8 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       gridY: Number(rawGridY.toFixed(3)),
       rotation: 0,
       locked: false,
+      // New tiles added in 3D arrive in Fog of War with their waving Exploration Flag!
+      explored: is3D ? false : true,
     };
 
     const snapped = board.snapToGrid
@@ -238,6 +258,35 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         t.uid === tileUid ? { ...t, explored: t.explored === false ? true : false } : t
       ),
     }));
+  };
+
+  const nudgeTile = (tileUid: string, dxGrid: number, dyGrid: number) => {
+    const movingTile = activeLayer.tiles.find((t) => t.uid === tileUid);
+    if (!movingTile || board.lockAllTiles || movingTile.locked) return;
+    const rawX = movingTile.gridX + dxGrid;
+    const rawY = movingTile.gridY + dyGrid;
+    const snap = board.snapToGrid
+      ? computeMagneticEdgeSnap(movingTile, rawX, rawY, activeLayer.tiles)
+      : { gridX: Number(rawX.toFixed(3)), gridY: Number(rawY.toFixed(3)), snapped: false };
+    updateActiveLayer((layer) => ({
+      ...layer,
+      tiles: layer.tiles.map((t) =>
+        t.uid === tileUid ? { ...t, gridX: snap.gridX, gridY: snap.gridY } : t
+      ),
+    }));
+  };
+
+  const handleDrop3DItem = (worldPos: { x: number; y: number }, rawJson: string) => {
+    try {
+      const payload = JSON.parse(rawJson);
+      if (payload.kind === 'tile' && payload.code) {
+        addTileToBoard(payload.code, payload.side || 'A', worldPos);
+      } else if (payload.kind === 'token' && payload.token) {
+        spawnToken(payload.token, worldPos);
+      }
+    } catch {
+      // ignore invalid payload
+    }
   };
 
   const removeTile = (tileUid: string) => {
@@ -1092,9 +1141,23 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
           <div className="absolute inset-0">
             <Board3DView
               layer={activeLayer}
+              selectedTileUid={selectedTileUid}
+              selectedTokenUid={selectedTokenUid}
+              onSelectTile={(id) => {
+                setSelectedTileUid(id);
+                if (id) setSelectedTokenUid(null);
+              }}
+              onSelectToken={(id) => {
+                setSelectedTokenUid(id);
+                if (id) setSelectedTileUid(null);
+              }}
               onMoveToken={(tokenUid, x, y) =>
                 updateToken(tokenUid, (t) => ({ ...t, x, y }))
               }
+              onRequestExploreTile={(tileUid, heroName) =>
+                setPendingExplore({ tileUid, heroName })
+              }
+              onDropBoardItem={handleDrop3DItem}
               onLoadDemoScene={handleLoad3DDemoScene}
             />
           </div>
@@ -1424,14 +1487,45 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         </div>
         )}
 
-        {/* Bottom Floating Selection Inspector */}
-        {!is3D && selectedTile && (
+        {/* Bottom Floating Selection Inspector (works in BOTH 2D & 3D!) */}
+        {selectedTile && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 parchment-panel gold-border-glow rounded-2xl px-3.5 py-2 flex flex-wrap items-center justify-center gap-2 shadow-2xl max-w-[95%]">
             <span className="font-display font-bold text-sm text-amber-200">
               Tuile {selectedTile.code}
               {selectedTile.side}
             </span>
             <span className="text-xs font-mono text-stone-400">{selectedTile.rotation}°</span>
+            {is3D && (
+              <>
+                <div className="w-px h-5 bg-stone-700" />
+                <div className="flex items-center gap-0.5" title="Déplacer la tuile en 3D (aimantation active)">
+                  <button
+                    onClick={() => nudgeTile(selectedTile.uid, -0.25, 0)}
+                    className="p-1.5 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
+                  >
+                    <ArrowLeft className="w-3 h-3" />
+                  </button>
+                  <button
+                    onClick={() => nudgeTile(selectedTile.uid, 0, -0.25)}
+                    className="p-1.5 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
+                  >
+                    <ArrowUp className="w-3 h-3" />
+                  </button>
+                  <button
+                    onClick={() => nudgeTile(selectedTile.uid, 0, 0.25)}
+                    className="p-1.5 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
+                  >
+                    <ArrowDown className="w-3 h-3" />
+                  </button>
+                  <button
+                    onClick={() => nudgeTile(selectedTile.uid, 0.25, 0)}
+                    className="p-1.5 rounded bg-stone-800 hover:bg-amber-600/30 text-stone-200"
+                  >
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
+              </>
+            )}
             <div className="w-px h-5 bg-stone-700" />
             <div className="flex items-center gap-1">
               <button
@@ -1517,7 +1611,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
           </div>
         )}
 
-        {!is3D && selectedToken && (
+        {selectedToken && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 parchment-panel gold-border-glow rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-center gap-2.5 shadow-2xl max-w-[92%]">
             <span className="font-display font-bold text-sm text-amber-200">{selectedToken.label}</span>
 
@@ -1630,6 +1724,52 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             </button>
           </div>
         )}
+
+        {/* Exploration Flag Confirmation Popin */}
+        {pendingExplore && (() => {
+          const tile = activeLayer.tiles.find((t) => t.uid === pendingExplore.tileUid);
+          if (!tile) return null;
+          return (
+            <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="parchment-panel gold-border-glow rounded-2xl max-w-md w-full p-6 space-y-4 text-center">
+                <div className="w-12 h-12 mx-auto rounded-full bg-amber-600/25 border border-amber-400/60 flex items-center justify-center text-amber-300">
+                  <Flag className="w-6 h-6" />
+                </div>
+                <div className="space-y-1.5">
+                  <h3 className="font-display text-xl font-bold text-amber-100">
+                    Explorer la tuile {tile.code}{tile.side} ?
+                  </h3>
+                  <p className="font-lore text-sm text-stone-300 leading-relaxed">
+                    <strong className="text-amber-200">{pendingExplore.heroName}</strong> saisit le drapeau d’exploration.
+                    Voulez-vous dissiper le brouillard et découvrir cette tuile ?
+                  </p>
+                </div>
+                <div className="flex items-center justify-center gap-2.5 pt-2">
+                  <button
+                    onClick={() => setPendingExplore(null)}
+                    className="px-4 py-2 rounded-xl border border-stone-700 text-stone-300 hover:bg-stone-800 text-xs font-medium transition cursor-pointer"
+                  >
+                    Laisser en brouillard
+                  </button>
+                  <button
+                    onClick={() => {
+                      updateActiveLayer((layer) => ({
+                        ...layer,
+                        tiles: layer.tiles.map((t) =>
+                          t.uid === tile.uid ? { ...t, explored: true } : t
+                        ),
+                      }));
+                      setPendingExplore(null);
+                    }}
+                    className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold text-xs transition cursor-pointer"
+                  >
+                    Découvrir la tuile ✨
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
