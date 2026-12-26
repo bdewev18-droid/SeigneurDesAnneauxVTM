@@ -27,21 +27,63 @@ def get_todo():
     return todo
 
 
+def remove_bg_lightweight(img_rgb):
+    """Détourage ultra-léger (<30 Mo RAM) : flood-fill propre sur fond uni, sinon u2netp."""
+    import numpy as np
+    from PIL import Image
+    from collections import deque
+
+    arr = np.array(img_rgb, dtype=np.uint8)
+    h, w, _ = arr.shape
+    # Vérifier si les 4 coins sont sur un fond clair/uni (ex: fond blanc studio)
+    corners = np.array([arr[2, 2], arr[2, w - 3], arr[h - 3, 2], arr[h - 3, w - 3]], dtype=np.float32)
+    bg_color = corners.mean(axis=0)
+    corner_spread = np.linalg.norm(corners - bg_color, axis=1).max()
+
+    if corner_spread < 35 and bg_color.mean() > 200:
+        # Flood-fill depuis les bords pour ne pas toucher le blanc à l'intérieur de la figurine
+        diff = np.linalg.norm(arr.astype(np.float32) - bg_color, axis=2)
+        bg_mask = np.zeros((h, w), dtype=bool)
+        q = deque()
+        for x in range(w):
+            for y in (0, h - 1):
+                if diff[y, x] < 42 and not bg_mask[y, x]:
+                    bg_mask[y, x] = True
+                    q.append((y, x))
+        for y in range(h):
+            for x in (0, w - 1):
+                if diff[y, x] < 42 and not bg_mask[y, x]:
+                    bg_mask[y, x] = True
+                    q.append((y, x))
+        while q:
+            cy, cx = q.popleft()
+            for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+                if 0 <= ny < h and 0 <= nx < w and not bg_mask[ny, nx] and diff[ny, nx] < 42:
+                    bg_mask[ny, nx] = True
+                    q.append((ny, nx))
+        alpha = np.where(bg_mask, 0, 255).astype(np.uint8)
+        rgba = np.dstack([arr, alpha])
+        return Image.fromarray(rgba, mode='RGBA')
+
+    # Fallback léger u2netp (~4 Mo) si fond photo complexe
+    from rembg import remove, new_session
+    session = new_session('u2netp')
+    return remove(img_rgb.convert('RGBA'), session=session)
+
+
 def run_pass0():
     from PIL import Image
-    from hy3dgen.rembg import BackgroundRemover
 
     todo = get_todo()
     need = [(f, s) for f, s in todo if not os.path.exists(os.path.join(TMP_DIR, f'{s}_clean.png'))]
     if not need:
         print('✂️ Passe 0 : tous les détourages sont déjà prêts.')
         return
-    print(f'✂️ Passe 0/3 : Détourage de {len(need)} image(s)...', flush=True)
-    rembg = BackgroundRemover()
+    print(f'✂️ Passe 0/3 : Détourage ultra-léger de {len(need)} image(s)...', flush=True)
     for fname, stem in need:
         img = Image.open(os.path.join(INPUT_DIR, fname)).convert('RGB')
         img.thumbnail((1024, 1024))
-        out = rembg(img.convert('RGBA'))
+        out = remove_bg_lightweight(img)
         out.save(os.path.join(TMP_DIR, f'{stem}_clean.png'))
         print(f'   ✅ Détouré : {stem}_clean.png', flush=True)
 
