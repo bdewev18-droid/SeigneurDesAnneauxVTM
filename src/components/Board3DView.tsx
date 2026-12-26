@@ -758,17 +758,50 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
     idLower.includes('rénéríen') ||
     idLower.includes('ren');
 
+  // Permanent luminous base halo so every Hero stands out clearly on any terrain
+  const heroHalo = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.56, 36),
+    new THREE.MeshBasicMaterial({
+      color: 0x38e8ff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    })
+  );
+  heroHalo.rotation.x = -Math.PI / 2;
+  heroHalo.position.y = 0.055;
+  heroHalo.name = 'heroHalo';
+  group.add(heroHalo);
+
+  const heroRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.47, 0.032, 10, 36),
+    new THREE.MeshStandardMaterial({
+      color: 0x7ef2ff,
+      emissive: new THREE.Color(0x22d3ee),
+      emissiveIntensity: 1.6,
+      roughness: 0.2,
+      metalness: 0.4,
+    })
+  );
+  heroRim.rotation.x = Math.PI / 2;
+  heroRim.position.y = 0.075;
+  heroRim.name = 'heroRim';
+  group.add(heroRim);
+
+  // Blinking golden outer selection ring when hero is actively selected
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.50, 0.66, 32),
+    new THREE.RingGeometry(0.54, 0.74, 36),
     new THREE.MeshBasicMaterial({
       color: 0xf5b942,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.0,
+      depthWrite: false,
     })
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.04;
+  ring.position.y = 0.065;
   ring.name = 'selectionRing';
   group.add(ring);
 
@@ -1414,11 +1447,25 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       }
 
       heroGroups.forEach((hg, uid) => {
+        const isSel = uid === movingHeroRef.current;
         const ring = hg.getObjectByName('selectionRing') as THREE.Mesh | undefined;
         if (ring) {
           const mat = ring.material as THREE.MeshBasicMaterial;
-          const isSel = uid === movingHeroRef.current;
-          mat.opacity = isSel ? 0.65 + Math.sin(elapsed * 4.5) * 0.25 : 0.0;
+          mat.opacity = isSel ? 0.65 + Math.sin(elapsed * 5.2) * 0.30 : 0.0;
+          const sc = isSel ? 1.0 + Math.sin(elapsed * 5.2) * 0.07 : 1.0;
+          ring.scale.set(sc, sc, 1);
+        }
+        const halo = hg.getObjectByName('heroHalo') as THREE.Mesh | undefined;
+        if (halo) {
+          const mat = halo.material as THREE.MeshBasicMaterial;
+          mat.color.setHex(isSel ? 0xf5b942 : 0x38e8ff);
+          mat.opacity = isSel ? 0.72 + Math.sin(elapsed * 5.2) * 0.22 : 0.56;
+        }
+        const rim = hg.getObjectByName('heroRim') as THREE.Mesh | undefined;
+        if (rim) {
+          const mat = rim.material as THREE.MeshStandardMaterial;
+          mat.emissive.setHex(isSel ? 0xf59e0b : 0x22d3ee);
+          mat.emissiveIntensity = isSel ? 2.2 + Math.sin(elapsed * 5.2) * 0.9 : 1.5;
         }
         const crystal = hg.getObjectByName('staffCrystal');
         if (crystal) {
