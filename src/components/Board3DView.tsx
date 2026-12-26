@@ -1198,7 +1198,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       new THREE.MeshStandardMaterial({ color: 0x0e130f, roughness: 0.96 })
     );
     tablePlane.rotation.x = -Math.PI / 2;
-    tablePlane.position.y = -0.49;
+    tablePlane.position.y = -0.63;
     tablePlane.receiveShadow = true;
     scene.add(tablePlane);
 

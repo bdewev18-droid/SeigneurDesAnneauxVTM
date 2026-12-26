@@ -89,18 +89,18 @@ export function createTileHexPlinth3D(asset: BuiltinTileAsset): THREE.Group | nu
     hexStack.rotation.y = Math.PI / 6; // aligns flat edges with NORMALS_DEG = [90, 150, 210, 270, 330, 30]
 
     const topSlab = new THREE.Mesh(topSlabGeo, PLINTH_TOP_MAT);
-    topSlab.position.y = -0.04;
+    topSlab.position.y = -0.24; // top at y = -0.16 (cleanly below carved riverbed & animated water at y = -0.02!)
     topSlab.receiveShadow = true;
     hexStack.add(topSlab);
 
     const body = new THREE.Mesh(baseBodyGeo, PLINTH_STONE_MAT);
-    body.position.y = -0.26;
+    body.position.y = -0.42;
     body.castShadow = true;
     body.receiveShadow = true;
     hexStack.add(body);
 
     const lip = new THREE.Mesh(bottomLipGeo, PLINTH_RIM_MAT);
-    lip.position.y = -0.44;
+    lip.position.y = -0.58;
     lip.receiveShadow = true;
     hexStack.add(lip);
 
