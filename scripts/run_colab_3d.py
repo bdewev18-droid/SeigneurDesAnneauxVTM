@@ -204,7 +204,7 @@ def paint_mesh_from_image(mesh, img_rgba, back_rgba=None):
     """
     import numpy as np
     import trimesh
-    from scipy.ndimage import distance_transform_edt
+    from scipy.ndimage import distance_transform_edt, binary_erosion
 
     def prep_image(pil_rgba):
         arr = np.array(pil_rgba, dtype=np.uint8)
@@ -213,14 +213,21 @@ def paint_mesh_from_image(mesh, img_rgba, back_rgba=None):
         if len(xs) == 0:
             raise ValueError("Image détourée vide !")
         crop = arr[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        rgb = crop[:, :, :3]
         opaque = crop[:, :, 3] > 25
-        _, nearest_idx = distance_transform_edt(~opaque, return_indices=True)
-        filled = crop[:, :, :3][nearest_idx[0], nearest_idx[1]]
+        # Exclure aussi les petits trous de fond blanc pur (ex: entre les jambes / sous les bras)
+        # et éroder de 3 px le contour pour supprimer 100% des liserés blancs !
+        pure_white = (rgb.min(axis=2) > 236) & ((rgb.max(axis=2) - rgb.min(axis=2)) < 14)
+        clean_paint = binary_erosion(opaque & (~pure_white), iterations=3)
+        if clean_paint.sum() < 100:
+            clean_paint = opaque
+        _, nearest_idx = distance_transform_edt(~clean_paint, return_indices=True)
+        filled = rgb[nearest_idx[0], nearest_idx[1]]
         ch, cw = opaque.shape
         grid_n = 96
         yy = np.linspace(0, ch - 1, grid_n).astype(int)
         xx = np.linspace(0, cw - 1, grid_n).astype(int)
-        mask = opaque[np.ix_(yy, xx)]
+        mask = (opaque & (~pure_white))[np.ix_(yy, xx)]
         return filled, mask
 
     filled_front, front_mask = prep_image(img_rgba)
