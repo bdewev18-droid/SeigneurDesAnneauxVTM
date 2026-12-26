@@ -22,7 +22,7 @@ def get_todo():
     todo = []
     for fname in imgs:
         stem = os.path.splitext(fname)[0].lower().replace(' ', '_')
-        if stem.endswith('_back'):
+        if stem.endswith(('_back', '_left', '_right')):
             continue
         if not os.path.exists(os.path.join(OUTPUT_DIR, f'{stem}.glb')):
             todo.append((fname, stem))
@@ -190,13 +190,13 @@ def _project_uv_from_view(verts, yaw_deg, pitch_deg, flip_x=False):
     return u, v
 
 
-def paint_mesh_from_image(mesh, img_rgba, back_rgba=None):
+def paint_mesh_from_image(mesh, img_rgba, back_rgba=None, left_rgba=None, right_rgba=None):
     """
-    Peinture 360° HD par VRAIE texture UV 2048x1024 (<200 Mo RAM, ~3s) :
-    - Calibrage caméra exact (yaw + pitch) à 2° près.
+    Peinture 360° HD par VRAIE texture UV 2048x2048 (jusqu'à 4 vues : Avant, Dos, Gauche, Droite) :
+    - Calibrage caméra exact (yaw + pitch) à 2° près pour chaque vue fournie.
     - Érosion 3 px + suppression des trous blancs purs (zéro tache blanche).
-    - Texture UV HD (visages, yeux, traits ultra-nets au pixel près, pas de flou de sommets !).
-    - Séparation propre face avant / dos à nz < -0.22 : le dos ne bave JAMAIS sur les joues ou le chapeau !
+    - Isolation automatique du socle rond (zéro traînée marron des bottes sur le socle !).
+    - Chaque triangle choisit la caméra qui lui fait le plus face -> zéro étirement de profil dès que _left/_right sont fournis !
     """
     import numpy as np
     import trimesh
@@ -247,48 +247,119 @@ def paint_mesh_from_image(mesh, img_rgba, back_rgba=None):
     faces = np.asarray(mesh.faces, dtype=np.int64)
     vnormals = np.asarray(mesh.vertex_normals, dtype=np.float64)
     fnormals = np.asarray(mesh.face_normals, dtype=np.float64)
+    fcenters = verts[faces].mean(axis=1)
 
-    # UV avant (yaw=0 car déjà orienté +Z, pitch exact)
-    u_front, v_front = _project_uv_from_view(verts, 0.0, best_pitch, flip_x=False)
-
-    # Préparer la texture atlas 2048x1024 (gauche = avant 1024x1024, droite = dos 1024x1024)
     tex_size = 1024
-    front_pil = Image.fromarray(filled_front).resize((tex_size, tex_size), Image.LANCZOS)
+    # Quadrants dans l'atlas 2048x2048 :
+    # 0 (haut-gauche)  : Avant (+Z)
+    # 1 (haut-droite)  : Dos (-Z)
+    # 2 (bas-gauche)   : Gauche (-X, yaw ~270°)
+    # 3 (bas-droite)   : Droite (+X, yaw ~90°)
+    views = []
+
+    def add_view(filled_arr, yaw_d, pitch_d, cam_dir, quad_idx, bonus=0.0):
+        u_v, v_v = _project_uv_from_view(verts, yaw_d, pitch_d, flip_x=False)
+        pil_img = Image.fromarray(filled_arr).resize((tex_size, tex_size), Image.LANCZOS)
+        views.append({
+            'u': u_v,
+            'v': v_v,
+            'pil': pil_img,
+            'dir': np.asarray(cam_dir, dtype=np.float64),
+            'quad': quad_idx,
+            'bonus': bonus,
+        })
+
+    # Vue 0 : Avant (+Z) — léger bonus +0.16 pour garder les visages & chapeaux 100% nets
+    add_view(filled_front, 0.0, best_pitch, [0.0, 0.15, 1.0], 0, bonus=0.16)
+
+    # Vue 1 : Dos (-Z)
     if back_rgba is not None:
         filled_back, back_mask = prep_image(back_rgba)
         b_yaw, b_pitch, _ = _find_best_camera_pose(
-            verts, back_mask, [180 + d for d in range(-24, 25, 4)], (-10, 0, 10, 20)
+            verts, back_mask, [180 + d for d in range(-28, 29, 4)], (-10, 0, 10, 20)
         )
-        u_back, v_back = _project_uv_from_view(verts, b_yaw, b_pitch, flip_x=False)
-        back_pil = Image.fromarray(filled_back).resize((tex_size, tex_size), Image.LANCZOS)
+        add_view(filled_back, b_yaw, b_pitch, [0.0, 0.10, -1.0], 1, bonus=0.0)
     else:
-        u_back, v_back = u_front, v_front
         back_arr = np.clip(filled_front.astype(np.float32) * 0.92, 0, 255).astype(np.uint8)
-        back_pil = Image.fromarray(back_arr).resize((tex_size, tex_size), Image.LANCZOS)
+        add_view(back_arr, 0.0, best_pitch, [0.0, 0.10, -1.0], 1, bonus=-0.05)
 
-    atlas = Image.new('RGB', (tex_size * 2, tex_size))
-    atlas.paste(front_pil, (0, 0))
-    atlas.paste(back_pil, (tex_size, 0))
+    # Vue 2 : Gauche (-X) si fournie
+    if left_rgba is not None:
+        filled_left, left_mask = prep_image(left_rgba)
+        l_yaw, l_pitch, _ = _find_best_camera_pose(
+            verts, left_mask, [270 + d for d in range(-36, 37, 4)], (-10, 0, 10, 20)
+        )
+        add_view(filled_left, l_yaw, l_pitch, [-1.0, 0.08, 0.0], 2, bonus=0.04)
 
-    # Construire le mesh UV propre par triangle :
-    # nz >= -0.22 -> face AVANT (inclut 100% du visage, joues 3/4, dessus du chapeau !)
-    # nz < -0.22  -> face ARRIÈRE (dos pur)
-    is_back_face = fnormals[:, 2] < -0.22
+    # Vue 3 : Droite (+X) si fournie
+    if right_rgba is not None:
+        filled_right, right_mask = prep_image(right_rgba)
+        r_yaw, r_pitch, _ = _find_best_camera_pose(
+            verts, right_mask, [90 + d for d in range(-36, 37, 4)], (-10, 0, 10, 20)
+        )
+        add_view(filled_right, r_yaw, r_pitch, [1.0, 0.08, 0.0], 3, bonus=0.04)
+
+    # Composer l'atlas 2048x2048 (+ petite pastille socle gris pierre propre en bas-droit)
+    atlas = Image.new('RGB', (tex_size * 2, tex_size * 2), (72, 74, 78))
+    quad_offsets = {
+        0: (0, 0),                 # haut-gauche  (OpenGL V in [0.5, 1.0])
+        1: (tex_size, 0),          # haut-droite  (OpenGL V in [0.5, 1.0])
+        2: (0, tex_size),          # bas-gauche   (OpenGL V in [0.0, 0.5])
+        3: (tex_size, tex_size),   # bas-droite   (OpenGL V in [0.0, 0.5])
+    }
+    for vw in views:
+        atlas.paste(vw['pil'], quad_offsets[vw['quad']])
+
+    # Échantillonner la couleur gris pierre propre du socle (bord inférieur de la photo avant)
+    fh, fw, _ = filled_front.shape
+    base_strip = filled_front[int(fh * 0.90):int(fh * 0.97), int(fw * 0.35):int(fw * 0.65)]
+    base_rgb = tuple(int(c) for c in np.median(base_strip.reshape(-1, 3), axis=0))
+    # Peindre un carré 16x16 de couleur socle propre au coin inférieur droit de l'atlas (u=0.996, v=0.004)
+    from PIL import ImageDraw
+    draw = ImageDraw.Draw(atlas)
+    draw.rectangle([tex_size * 2 - 16, tex_size * 2 - 16, tex_size * 2, tex_size * 2], fill=base_rgb)
+
+    # Choisir la meilleure caméra pour chaque triangle (dot product normale · direction caméra)
+    scores = np.stack([
+        (fnormals @ (vw['dir'] / np.linalg.norm(vw['dir']))) + vw['bonus']
+        for vw in views
+    ], axis=1)
+    best_view_idx = np.argmax(scores, axis=1)
+
+    # Isoler le plateau supérieur du socle rond (évite les traînées marron des bottes sur le socle !)
+    y_min, y_max = verts[:, 1].min(), verts[:, 1].max()
+    base_top_y = y_min + (y_max - y_min) * 0.082
+    is_base_top_face = (fcenters[:, 1] < base_top_y) & (fnormals[:, 1] > 0.60)
 
     flat_verts = verts[faces].reshape(-1, 3)
     flat_normals = vnormals[faces].reshape(-1, 3)
     flat_faces = np.arange(len(flat_verts), dtype=np.int64).reshape(-1, 3)
 
-    is_back_vert = np.repeat(is_back_face, 3)
-    f_u = u_front[faces].reshape(-1)
-    f_v = v_front[faces].reshape(-1)
-    b_u = u_back[faces].reshape(-1)
-    b_v = v_back[faces].reshape(-1)
+    best_view_vert = np.repeat(best_view_idx, 3)
+    is_base_vert = np.repeat(is_base_top_face, 3)
 
     uv = np.zeros((len(flat_verts), 2), dtype=np.float32)
-    uv[:, 0] = np.where(is_back_vert, 0.502 + b_u * 0.496, 0.002 + f_u * 0.496)
-    # Convention OpenGL UV pour trimesh : V=0 en bas, V=1 en haut
-    uv[:, 1] = np.where(is_back_vert, 1.0 - b_v, 1.0 - f_v)
+    # Coordonnées OpenGL par quadrant (u_off, v_off)
+    gl_quads = {
+        0: (0.002, 0.502),
+        1: (0.502, 0.502),
+        2: (0.002, 0.002),
+        3: (0.502, 0.002),
+    }
+    for vi, vw in enumerate(views):
+        sel = (best_view_vert == vi) & (~is_base_vert)
+        if not np.any(sel):
+            continue
+        uo, vo = gl_quads[vw['quad']]
+        fu = vw['u'][faces].reshape(-1)[sel]
+        fv = vw['v'][faces].reshape(-1)[sel]
+        uv[sel, 0] = uo + fu * 0.494
+        uv[sel, 1] = vo + (1.0 - fv) * 0.494
+
+    # Appliquer la couleur socle propre sur les triangles du plateau du socle
+    if np.any(is_base_vert):
+        uv[is_base_vert, 0] = 0.996
+        uv[is_base_vert, 1] = 0.004
 
     mat = trimesh.visual.material.PBRMaterial(
         baseColorTexture=atlas,
@@ -318,25 +389,29 @@ def run_pass2():
     if not todo:
         print('🎨 Passe 2 : tous les .glb finaux sont déjà prêts.')
         return
-    print('🎨 Passe 2/3 : Peinture 360° HD ultra-légère (zéro saturation RAM !)...', flush=True)
+    print('🎨 Passe 2/3 : Peinture 360° HD multi-vues (zéro saturation RAM !)...', flush=True)
+
+    def load_extra_view(stem, suffix):
+        for ext in ('.png', '.jpg', '.jpeg', '.webp'):
+            p = os.path.join(INPUT_DIR, f'{stem}_{suffix}{ext}')
+            if os.path.exists(p):
+                im = Image.open(p).convert('RGB')
+                im.thumbnail((1024, 1024))
+                print(f'   📸 Vue {suffix} détectée : {stem}_{suffix}{ext}', flush=True)
+                return remove_bg_lightweight(im)
+        return None
+
     for idx, (fname, stem) in enumerate(todo, 1):
         t0 = time.time()
         print(f'[{idx}/{len(todo)}] 🎨 Peinture 360° de {stem}...', flush=True)
         mesh = trimesh.load(os.path.join(TMP_DIR, f'{stem}_raw.glb'), force='mesh')
         img = Image.open(os.path.join(TMP_DIR, f'{stem}_clean.png')).convert('RGBA')
 
-        # Si une image dos existe dans VTM_3D/input (ex: gandalf_back.jpg), on l'utilise automatiquement !
-        back_img = None
-        for ext in ('.png', '.jpg', '.jpeg', '.webp'):
-            bp = os.path.join(INPUT_DIR, f'{stem}_back{ext}')
-            if os.path.exists(bp):
-                b = Image.open(bp).convert('RGB')
-                b.thumbnail((1024, 1024))
-                back_img = remove_bg_lightweight(b)
-                print(f'   📸 Image dos détectée : {stem}_back{ext}', flush=True)
-                break
+        back_img = load_extra_view(stem, 'back')
+        left_img = load_extra_view(stem, 'left')
+        right_img = load_extra_view(stem, 'right')
 
-        textured, angle, iou = paint_mesh_from_image(mesh, img, back_img)
+        textured, angle, iou = paint_mesh_from_image(mesh, img, back_img, left_img, right_img)
         out_glb = os.path.join(OUTPUT_DIR, f'{stem}.glb')
         textured.export(out_glb)
         mb = os.path.getsize(out_glb) / (1024 * 1024)
