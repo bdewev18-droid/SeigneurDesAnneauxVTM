@@ -167,11 +167,10 @@ def _find_best_camera_pose(verts, img_mask, yaw_candidates, pitch_candidates):
     return best_yaw, best_pitch, best_iou
 
 
-def _project_colors_from_view(verts, filled_rgb, yaw_deg, pitch_deg, flip_x=False):
-    """Projette une image RGB sur les sommets depuis la caméra exacte (yaw_deg, pitch_deg)."""
+def _project_uv_from_view(verts, yaw_deg, pitch_deg, flip_x=False):
+    """Calcule les coordonnées (u, v) normalisées [0, 1] depuis la caméra exacte (yaw_deg, pitch_deg)."""
     import numpy as np
 
-    ch, cw, _ = filled_rgb.shape
     ry = np.deg2rad(yaw_deg)
     cy, sy = np.cos(ry), np.sin(ry)
     x1 = verts[:, 0] * cy + verts[:, 2] * sy
@@ -188,22 +187,20 @@ def _project_colors_from_view(verts, filled_rgb, yaw_deg, pitch_deg, flip_x=Fals
     if flip_x:
         u = 1.0 - u
     v = np.clip((mxy - y2) / max(1e-6, mxy - mny), 0.0, 1.0)
-
-    px = np.clip((u * (cw - 1)).astype(int), 0, cw - 1)
-    py = np.clip((v * (ch - 1)).astype(int), 0, ch - 1)
-    return filled_rgb[py, px].astype(np.float32)
+    return u, v
 
 
 def paint_mesh_from_image(mesh, img_rgba, back_rgba=None):
     """
-    Peinture 360° ultra-rapide (<200 Mo RAM, ~3s) avec calibrage caméra exact (yaw + pitch) :
-    - Recherche gros-à-fin sur 360° (yaw) et inclinaison (pitch) pour caler le visage au pixel près,
-      même sur les photos prises en 3/4 ou en plongée !
-    - Remplit les pixels transparents proches du bord par plus proche voisin (zéro liseré blanc).
-    - Projette la photo peinte sur la face avant (+Z) et (si fournie) la photo dos sur -Z.
+    Peinture 360° HD par VRAIE texture UV 2048x1024 (<200 Mo RAM, ~3s) :
+    - Calibrage caméra exact (yaw + pitch) à 2° près.
+    - Érosion 3 px + suppression des trous blancs purs (zéro tache blanche).
+    - Texture UV HD (visages, yeux, traits ultra-nets au pixel près, pas de flou de sommets !).
+    - Séparation propre face avant / dos à nz < -0.22 : le dos ne bave JAMAIS sur les joues ou le chapeau !
     """
     import numpy as np
     import trimesh
+    from PIL import Image
     from scipy.ndimage import distance_transform_edt, binary_erosion
 
     def prep_image(pil_rgba):
@@ -215,8 +212,6 @@ def paint_mesh_from_image(mesh, img_rgba, back_rgba=None):
         crop = arr[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
         rgb = crop[:, :, :3]
         opaque = crop[:, :, 3] > 25
-        # Exclure aussi les petits trous de fond blanc pur (ex: entre les jambes / sous les bras)
-        # et éroder de 3 px le contour pour supprimer 100% des liserés blancs !
         pure_white = (rgb.min(axis=2) > 236) & ((rgb.max(axis=2) - rgb.min(axis=2)) < 14)
         clean_paint = binary_erosion(opaque & (~pure_white), iterations=3)
         if clean_paint.sum() < 100:
@@ -233,11 +228,10 @@ def paint_mesh_from_image(mesh, img_rgba, back_rgba=None):
     filled_front, front_mask = prep_image(img_rgba)
     verts_raw = np.asarray(mesh.vertices, dtype=np.float64)
 
-    # Passe grossière (tous les 12° en yaw, 5 inclinaisons en pitch)
+    # Passe grossière puis fine pour verrouiller l'angle photo exact (yaw + pitch)
     c_yaw, c_pitch, _ = _find_best_camera_pose(
         verts_raw, front_mask, range(0, 360, 12), (-10, 0, 10, 20, 30)
     )
-    # Passe fine (±10° en yaw par pas de 2°, ±8° en pitch par pas de 2°)
     best_yaw, best_pitch, best_iou = _find_best_camera_pose(
         verts_raw,
         front_mask,
@@ -245,39 +239,70 @@ def paint_mesh_from_image(mesh, img_rgba, back_rgba=None):
         [c_pitch + d for d in range(-8, 9, 2)],
     )
 
-    # Orienter définitivement le mesh pour que sa face avant regarde vers +Z
+    # Orienter définitivement le mesh face vers +Z
     rot = trimesh.transformations.rotation_matrix(np.deg2rad(best_yaw), [0, 1, 0])
     mesh.apply_transform(rot)
 
-    # Subdiviser si besoin pour des détails faciaux ultra-fins
-    if len(mesh.vertices) < 55000:
-        mesh = mesh.subdivide()
-
     verts = np.asarray(mesh.vertices, dtype=np.float64)
-    normals = np.asarray(mesh.vertex_normals, dtype=np.float64)
+    faces = np.asarray(mesh.faces, dtype=np.int64)
+    vnormals = np.asarray(mesh.vertex_normals, dtype=np.float64)
+    fnormals = np.asarray(mesh.face_normals, dtype=np.float64)
 
-    # Projeter l'avant avec le pitch exact détecté (yaw=0 car déjà tourné vers +Z)
-    colors = _project_colors_from_view(verts, filled_front, 0.0, best_pitch, flip_x=False)
+    # UV avant (yaw=0 car déjà orienté +Z, pitch exact)
+    u_front, v_front = _project_uv_from_view(verts, 0.0, best_pitch, flip_x=False)
 
+    # Préparer la texture atlas 2048x1024 (gauche = avant 1024x1024, droite = dos 1024x1024)
+    tex_size = 1024
+    front_pil = Image.fromarray(filled_front).resize((tex_size, tex_size), Image.LANCZOS)
     if back_rgba is not None:
         filled_back, back_mask = prep_image(back_rgba)
-        # Calibrer aussi l'angle exact de la photo de dos autour de 180°
         b_yaw, b_pitch, _ = _find_best_camera_pose(
             verts, back_mask, [180 + d for d in range(-24, 25, 4)], (-10, 0, 10, 20)
         )
-        bcolors = _project_colors_from_view(verts, filled_back, b_yaw, b_pitch, flip_x=False)
-        back_w = np.clip((-normals[:, 2] + 0.15) / 0.30, 0.0, 1.0)[:, None]
-        colors = colors * (1.0 - back_w) + bcolors * back_w
+        u_back, v_back = _project_uv_from_view(verts, b_yaw, b_pitch, flip_x=False)
+        back_pil = Image.fromarray(filled_back).resize((tex_size, tex_size), Image.LANCZOS)
     else:
-        back_shade = np.where(normals[:, 2] < 0, 0.90 + 0.10 * np.clip(normals[:, 1], 0.0, 1.0), 1.0)[:, None]
-        colors = colors * back_shade
+        u_back, v_back = u_front, v_front
+        back_arr = np.clip(filled_front.astype(np.float32) * 0.92, 0, 255).astype(np.uint8)
+        back_pil = Image.fromarray(back_arr).resize((tex_size, tex_size), Image.LANCZOS)
 
-    rgba = np.zeros((len(verts), 4), dtype=np.uint8)
-    rgba[:, :3] = np.clip(colors, 0, 255).astype(np.uint8)
-    rgba[:, 3] = 255
+    atlas = Image.new('RGB', (tex_size * 2, tex_size))
+    atlas.paste(front_pil, (0, 0))
+    atlas.paste(back_pil, (tex_size, 0))
 
-    mesh.visual = trimesh.visual.ColorVisuals(mesh=mesh, vertex_colors=rgba)
-    return mesh, round(best_yaw, 1), best_iou
+    # Construire le mesh UV propre par triangle :
+    # nz >= -0.22 -> face AVANT (inclut 100% du visage, joues 3/4, dessus du chapeau !)
+    # nz < -0.22  -> face ARRIÈRE (dos pur)
+    is_back_face = fnormals[:, 2] < -0.22
+
+    flat_verts = verts[faces].reshape(-1, 3)
+    flat_normals = vnormals[faces].reshape(-1, 3)
+    flat_faces = np.arange(len(flat_verts), dtype=np.int64).reshape(-1, 3)
+
+    is_back_vert = np.repeat(is_back_face, 3)
+    f_u = u_front[faces].reshape(-1)
+    f_v = v_front[faces].reshape(-1)
+    b_u = u_back[faces].reshape(-1)
+    b_v = v_back[faces].reshape(-1)
+
+    uv = np.zeros((len(flat_verts), 2), dtype=np.float32)
+    uv[:, 0] = np.where(is_back_vert, 0.502 + b_u * 0.496, 0.002 + f_u * 0.496)
+    # Convention OpenGL UV pour trimesh : V=0 en bas, V=1 en haut
+    uv[:, 1] = np.where(is_back_vert, 1.0 - b_v, 1.0 - f_v)
+
+    mat = trimesh.visual.material.PBRMaterial(
+        baseColorTexture=atlas,
+        roughnessFactor=0.72,
+        metallicFactor=0.08,
+    )
+    textured_mesh = trimesh.Trimesh(
+        vertices=flat_verts,
+        faces=flat_faces,
+        vertex_normals=flat_normals,
+        visual=trimesh.visual.TextureVisuals(uv=uv, material=mat),
+        process=False,
+    )
+    return textured_mesh, round(best_yaw, 1), best_iou
 
 
 def run_pass2():
