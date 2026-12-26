@@ -12,6 +12,12 @@ import {
   createDetailedToken3D,
   getDecouverteFlagTexture,
 } from '../lib/battleElements3D';
+import {
+  DioramaAnimatedItem,
+  PROTOTYPE_DIORAMA_TILES,
+  createRichDioramaForTile,
+  createTileHexPlinth3D,
+} from '../lib/tileDiorama3D';
 
 interface Board3DViewProps {
   layer: BoardLayerState;
@@ -1186,7 +1192,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       new THREE.MeshStandardMaterial({ color: 0x0e130f, roughness: 0.96 })
     );
     tablePlane.rotation.x = -Math.PI / 2;
-    tablePlane.position.y = -0.22;
+    tablePlane.position.y = -0.49;
     tablePlane.receiveShadow = true;
     scene.add(tablePlane);
 
@@ -1195,6 +1201,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     const mistShaderMaterials: THREE.ShaderMaterial[] = [];
     const flagShaderMaterials: THREE.ShaderMaterial[] = [];
     const swayingTrees: Array<{ obj: THREE.Object3D; phase: number; amp: number }> = [];
+    const dioramaAnimated: DioramaAnimatedItem[] = [];
     const clickableTileMeshes: THREE.Object3D[] = [];
     const clickableFlagGroups: THREE.Object3D[] = [];
     const clickableOtherTokens: THREE.Object3D[] = [];
@@ -1294,11 +1301,20 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           tileGroup.add(waterMesh);
           waterShaderMaterials.push(waterMat);
 
-          // Real 3D Diorama Scenery (swaying pines, oaks, autumn trees & faceted crags sampled directly from the tile artwork!)
-          if (showDioramaProps && info3D.props && info3D.props.length > 0) {
-            for (const prop of info3D.props) {
-              const prop3D = createSceneryProp3D(prop, planeW, planeH, isFog, swayingTrees);
-              tileGroup.add(prop3D);
+          // Real 3D Diorama Scenery:
+          // - Handcrafted Rich 3D Diorama Prototype on 101A, 203B, 300B (revealed when explored!)
+          // - Automatic sparse props on other tiles
+          if (showDioramaProps) {
+            if (PROTOTYPE_DIORAMA_TILES.has(key)) {
+              if (!isFog) {
+                const richDiorama = createRichDioramaForTile(key, planeW, planeH, dioramaAnimated);
+                if (richDiorama) tileGroup.add(richDiorama);
+              }
+            } else if (info3D.props && info3D.props.length > 0) {
+              for (const prop of info3D.props) {
+                const prop3D = createSceneryProp3D(prop, planeW, planeH, isFog, swayingTrees);
+                tileGroup.add(prop3D);
+              }
             }
           }
         } else {
@@ -1320,20 +1336,26 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           clickableTileMeshes.push(topMesh);
         }
 
-        // Solid tactile thickness slabs
-        const underMat = new THREE.MeshStandardMaterial({
-          map: tex,
-          transparent: true,
-          alphaTest: 0.35,
-          color: isSelectedTile ? 0xb58328 : 0x241f18,
-          roughness: 0.95,
-        });
-        for (const dy of [-0.06, -0.13, -0.20, -0.27]) {
-          const slab = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), underMat);
-          slab.rotation.x = -Math.PI / 2;
-          slab.position.y = dy;
-          slab.castShadow = true;
-          tileGroup.add(slab);
+        // Solid 3D Beveled Hexagonal Plinth for Journey tiles (interlocking tabletop terrain base!)
+        const hexPlinth = !key.startsWith('C') ? createTileHexPlinth3D(asset) : null;
+        if (hexPlinth) {
+          tileGroup.add(hexPlinth);
+        } else {
+          // Fallback tactile thickness slabs for Battle Boards (C1A / C1B)
+          const underMat = new THREE.MeshStandardMaterial({
+            map: tex,
+            transparent: true,
+            alphaTest: 0.35,
+            color: isSelectedTile ? 0xb58328 : 0x241f18,
+            roughness: 0.95,
+          });
+          for (const dy of [-0.06, -0.13, -0.20, -0.27]) {
+            const slab = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), underMat);
+            slab.rotation.x = -Math.PI / 2;
+            slab.position.y = dy;
+            slab.castShadow = true;
+            tileGroup.add(slab);
+          }
         }
 
         // Atmospheric Drifting Fog of War Shader (hugs exact tile silhouette, NO black spheres!)
@@ -1630,6 +1652,20 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       for (const st of swayingTrees) {
         st.obj.rotation.z = Math.sin(elapsed * 1.65 + st.phase) * st.amp;
         st.obj.rotation.x = Math.cos(elapsed * 1.25 + st.phase * 0.7) * st.amp * 0.65;
+      }
+      for (const item of dioramaAnimated) {
+        if (item.kind === 'sway') {
+          item.obj.rotation.z = Math.sin(elapsed * 1.5 + item.phase) * 0.025;
+          item.obj.rotation.x = Math.cos(elapsed * 1.15 + item.phase * 0.7) * 0.018;
+        } else if (item.kind === 'flame') {
+          const fl = 0.86 + Math.sin(elapsed * 12 + item.phase) * 0.16 + Math.cos(elapsed * 19) * 0.08;
+          item.obj.scale.set(0.92 + fl * 0.1, fl, 0.92 + fl * 0.1);
+          item.obj.rotation.y = elapsed * 1.6;
+          if (item.light) item.light.intensity = 1.5 + fl * 0.7;
+        } else if (item.kind === 'mist') {
+          item.obj.rotation.y = elapsed * 0.22 + item.phase;
+          item.obj.position.y = item.baseY + Math.sin(elapsed * 0.9 + item.phase) * 0.035;
+        }
       }
       motePoints.position.y = Math.sin(elapsed * 0.5) * 0.12;
       motePoints.rotation.y = elapsed * 0.015;
