@@ -944,7 +944,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     controls.dampingFactor = 0.07;
     controls.maxPolarAngle = Math.PI / 2.04;
     controls.minDistance = 1.6;
-    controls.maxDistance = 42;
+    controls.maxDistance = 52;
     controlsRef.current = controls;
 
     // Warm Middle-earth lighting
@@ -1159,15 +1159,15 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     } else if (tileCount > 0) {
       const cx = (minX + maxX) / 2;
       const cz = (minZ + maxZ) / 2;
-      const span = Math.max(maxX - minX, maxZ - minZ, 8);
-      const dist = Math.min(24, Math.max(11.2, span * 0.88));
+      const span = Math.max(maxX - minX, maxZ - minZ, 10);
+      const dist = Math.min(42, Math.max(17.5, span * 1.35));
       controls.target.set(cx, 0.25, cz);
-      // Exact preferred tabletop angle & zoom (slight left azimuth, crisp elevated pitch!)
+      // Preferred zoomed-out tabletop overview angle (slight left azimuth, crisp elevated pitch)
       camera.position.set(cx - dist * 0.24, dist * 0.72, cz + dist * 0.65);
       controls.update();
     } else {
       controls.target.set(2, 0.25, 2);
-      camera.position.set(2 - 3.0, 8.8, 2 + 8.0);
+      camera.position.set(2 - 4.2, 12.6, 2 + 11.4);
       controls.update();
     }
 
@@ -1559,7 +1559,8 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
   const handleResetCamera = () => {
     if (!cameraRef.current || !controlsRef.current) return;
     const t = controlsRef.current.target;
-    cameraRef.current.position.set(t.x - 3.1, 9.2, t.z + 8.3);
+    const dist = 18.5;
+    cameraRef.current.position.set(t.x - dist * 0.24, dist * 0.72, t.z + dist * 0.65);
     controlsRef.current.update();
     setIsCloseCamera(false);
   };
