@@ -635,8 +635,17 @@ function loadMiniGlb(slug: string, targetHeight = 1.78): Promise<THREE.Group | n
         root.position.set(-center.x * s, -box.min.y * s, -center.z * s);
         root.traverse((obj) => {
           if ((obj as THREE.Mesh).isMesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
+            const mesh = obj as THREE.Mesh;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            const hasVColor = Boolean(mesh.geometry?.attributes?.color);
+            if (hasVColor) {
+              mesh.material = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.72,
+                metalness: 0.08,
+              });
+            }
           }
         });
         const wrapper = new THREE.Group();
