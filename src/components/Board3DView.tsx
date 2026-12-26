@@ -988,6 +988,10 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
 
     let sumX = 0;
     let sumZ = 0;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
     let tileCount = 0;
 
     for (const tile of layer.tiles) {
@@ -995,8 +999,14 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       const { x, y, w, h } = tileCenter2D(tile);
       const wx = x * SCALE;
       const wz = y * SCALE;
+      const halfW = (w * SCALE) / 2;
+      const halfH = (h * SCALE) / 2;
       sumX += wx;
       sumZ += wz;
+      if (wx - halfW < minX) minX = wx - halfW;
+      if (wx + halfW > maxX) maxX = wx + halfW;
+      if (wz - halfH < minZ) minZ = wz - halfH;
+      if (wz + halfH > maxZ) maxZ = wz + halfH;
       tileCount++;
 
       const tileGroup = new THREE.Group();
@@ -1147,14 +1157,17 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       controls.target.copy(savedCameraRef.current.target);
       controls.update();
     } else if (tileCount > 0) {
-      const cx = sumX / tileCount;
-      const cz = sumZ / tileCount;
+      const cx = (minX + maxX) / 2;
+      const cz = (minZ + maxZ) / 2;
+      const span = Math.max(maxX - minX, maxZ - minZ, 8);
+      const dist = Math.min(24, Math.max(11.2, span * 0.88));
       controls.target.set(cx, 0.25, cz);
-      camera.position.set(cx + 3.6, 8.8, cz + 10.2);
+      // Exact preferred tabletop angle & zoom (slight left azimuth, crisp elevated pitch!)
+      camera.position.set(cx - dist * 0.24, dist * 0.72, cz + dist * 0.65);
       controls.update();
     } else {
       controls.target.set(2, 0.25, 2);
-      camera.position.set(5.6, 9.0, 12.2);
+      camera.position.set(2 - 3.0, 8.8, 2 + 8.0);
       controls.update();
     }
 
@@ -1540,7 +1553,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
   const handleResetCamera = () => {
     if (!cameraRef.current || !controlsRef.current) return;
     const t = controlsRef.current.target;
-    cameraRef.current.position.set(t.x + 3.6, 8.8, t.z + 10.2);
+    cameraRef.current.position.set(t.x - 3.1, 9.2, t.z + 8.3);
     controlsRef.current.update();
     setIsCloseCamera(false);
   };
