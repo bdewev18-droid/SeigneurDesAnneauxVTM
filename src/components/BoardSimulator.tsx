@@ -29,10 +29,11 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
-  Flag,
   Check,
+  Undo2,
 } from 'lucide-react';
 import {
+  BoardState,
   CustomTileAsset,
   EnemyCondition,
   ExpansionId,
@@ -98,7 +99,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const [isDropHover, setIsDropHover] = useState(false);
   const [activeSnapSeam, setActiveSnapSeam] = useState<{ x: number; y: number; angleDeg: number } | null>(null);
   const [is3D, setIs3D] = useState(true);
-  const [pendingExplore, setPendingExplore] = useState<{ tileUid: string; heroName: string } | null>(null);
+  const [historyStack, setHistoryStack] = useState<BoardState[]>([]);
   const [pendingPlacementUids, setPendingPlacementUids] = useState<string[]>([]);
   const [returnTo3DAfterPlacement, setReturnTo3DAfterPlacement] = useState(false);
 
@@ -112,12 +113,31 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     getAllTileAssets().then(setCustomAssets);
   }, []);
 
+  const pushHistorySnapshot = (snapshot: BoardState) => {
+    const cloned: BoardState = JSON.parse(JSON.stringify(snapshot));
+    setHistoryStack((prev) => [...prev.slice(-24), cloned]);
+  };
+
+  const handleUndo = () => {
+    if (historyStack.length === 0) return;
+    const previousBoard = historyStack[historyStack.length - 1];
+    setHistoryStack((prev) => prev.slice(0, -1));
+    onUpdateSession((s) => ({
+      ...s,
+      board: previousBoard,
+    }));
+  };
+
   const updateActiveLayer = (
     updater: (layer: { tiles: PlacedTile[]; tokens: PlacedToken[] }) => {
       tiles: PlacedTile[];
       tokens: PlacedToken[];
-    }
+    },
+    recordHistory = true
   ) => {
+    if (recordHistory) {
+      pushHistorySnapshot(board);
+    }
     onUpdateSession((s) => {
       const key = s.board.activeMap;
       return {
@@ -145,6 +165,11 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        handleUndo();
         return;
       }
       if (selectedTileUid) {
@@ -434,6 +459,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     setSelectedTileUid(tile.uid);
     setSelectedTokenUid(null);
     if (board.lockAllTiles || tile.locked) return;
+    pushHistorySnapshot(board);
     setDragState({
       kind: 'tile',
       tileUid: tile.uid,
@@ -449,6 +475,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     e.preventDefault();
     setSelectedTokenUid(token.uid);
     setSelectedTileUid(null);
+    pushHistorySnapshot(board);
     setDragState({
       kind: 'token',
       tokenUid: token.uid,
@@ -492,7 +519,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
           tiles: layer.tiles.map((t) =>
             t.uid === dragState.tileUid ? { ...t, gridX: nextGridX, gridY: nextGridY } : t
           ),
-        }));
+        }), false);
       } else if (dragState.kind === 'token') {
         const dxWorld = (e.clientX - dragState.startClientX) / zoom;
         const dyWorld = (e.clientY - dragState.startClientY) / zoom;
@@ -503,7 +530,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
               ? { ...t, x: Math.round(dragState.origX + dxWorld), y: Math.round(dragState.origY + dyWorld) }
               : t
           ),
-        }));
+        }), false);
       }
     };
     const onUp = () => {
@@ -1181,6 +1208,25 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 3D
               </button>
             </div>
+            {/* Undo / Back last action button */}
+            <button
+              onClick={handleUndo}
+              disabled={historyStack.length === 0}
+              className={`flex items-center gap-1 px-2 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-semibold shadow-lg transition shrink-0 ${
+                historyStack.length > 0
+                  ? 'bg-stone-950/90 hover:bg-amber-950/60 border-amber-500/40 text-amber-100 cursor-pointer'
+                  : 'bg-stone-950/60 border-stone-800 text-stone-600 cursor-not-allowed'
+              }`}
+              title="Annuler la dernière action (Ctrl+Z)"
+            >
+              <Undo2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Retour</span>
+              {historyStack.length > 0 && (
+                <span className="text-[10px] px-1 rounded bg-amber-500/20 text-amber-300">
+                  {historyStack.length}
+                </span>
+              )}
+            </button>
           </div>
 
           {/* Right Toolbar: Grid / Snap / Lock / Zoom (hidden on mobile in 3D so zero overlap!) */}
@@ -1271,9 +1317,15 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
               onMoveToken={(tokenUid, x, y) =>
                 updateToken(tokenUid, (t) => ({ ...t, x, y }))
               }
-              onRequestExploreTile={(tileUid, heroName) =>
-                setPendingExplore({ tileUid, heroName })
-              }
+              onRequestExploreTile={(tileUid) => {
+                // Instant discovery without blocking popin (can always be undone via Back / Ctrl+Z!)
+                updateActiveLayer((layer) => ({
+                  ...layer,
+                  tiles: layer.tiles.map((t) =>
+                    t.uid === tileUid ? { ...t, explored: true } : t
+                  ),
+                }));
+              }}
               onDropBoardItem={handleDrop3DItem}
               onLoadDemoScene={handleLoad3DDemoScene}
             />
@@ -1966,52 +2018,6 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             </button>
           </div>
         )}
-
-        {/* Exploration Flag Confirmation Popin */}
-        {pendingExplore && (() => {
-          const tile = activeLayer.tiles.find((t) => t.uid === pendingExplore.tileUid);
-          if (!tile) return null;
-          return (
-            <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-              <div className="parchment-panel gold-border-glow rounded-2xl max-w-md w-full p-6 space-y-4 text-center">
-                <div className="w-12 h-12 mx-auto rounded-full bg-amber-600/25 border border-amber-400/60 flex items-center justify-center text-amber-300">
-                  <Flag className="w-6 h-6" />
-                </div>
-                <div className="space-y-1.5">
-                  <h3 className="font-display text-xl font-bold text-amber-100">
-                    Explorer la tuile {tile.code}{tile.side} ?
-                  </h3>
-                  <p className="font-lore text-sm text-stone-300 leading-relaxed">
-                    <strong className="text-amber-200">{pendingExplore.heroName}</strong> saisit le drapeau d’exploration.
-                    Voulez-vous dissiper le brouillard et découvrir cette tuile ?
-                  </p>
-                </div>
-                <div className="flex items-center justify-center gap-2.5 pt-2">
-                  <button
-                    onClick={() => setPendingExplore(null)}
-                    className="px-4 py-2 rounded-xl border border-stone-700 text-stone-300 hover:bg-stone-800 text-xs font-medium transition cursor-pointer"
-                  >
-                    Laisser en brouillard
-                  </button>
-                  <button
-                    onClick={() => {
-                      updateActiveLayer((layer) => ({
-                        ...layer,
-                        tiles: layer.tiles.map((t) =>
-                          t.uid === tile.uid ? { ...t, explored: true } : t
-                        ),
-                      }));
-                      setPendingExplore(null);
-                    }}
-                    className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold text-xs transition cursor-pointer"
-                  >
-                    Découvrir la tuile ✨
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
       </div>
     </div>
   );
