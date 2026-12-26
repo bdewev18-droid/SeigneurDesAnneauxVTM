@@ -22,6 +22,8 @@ def get_todo():
     todo = []
     for fname in imgs:
         stem = os.path.splitext(fname)[0].lower().replace(' ', '_')
+        if stem.endswith('_back'):
+            continue
         if not os.path.exists(os.path.join(OUTPUT_DIR, f'{stem}.glb')):
             todo.append((fname, stem))
     return todo
@@ -124,31 +126,153 @@ def run_pass1():
         print(f'   ✅ Forme sauvegardée sur Drive en {time.time() - t0:.0f}s', flush=True)
 
 
+def paint_mesh_from_image(mesh, img_rgba, back_rgba=None):
+    """
+    Peinture 360° ultra-rapide (<200 Mo RAM, ~2s) avec alignement automatique par silhouette (IoU) :
+    - Trouve automatiquement la face avant du mesh (0°, 90°, 180°, 270°) et l'oriente vers +Z.
+    - Remplit les pixels transparents proches du bord par plus proche voisin (zéro liseré blanc).
+    - Projette la photo peinte sur la face avant (+Z) et (si fournie) la photo dos sur -Z, sinon projection symétrique propre.
+    """
+    import numpy as np
+    from scipy.ndimage import distance_transform_edt
+
+    arr = np.array(img_rgba, dtype=np.uint8)
+    alpha = arr[:, :, 3]
+    ys, xs = np.where(alpha > 25)
+    if len(xs) == 0:
+        raise ValueError("Image détourée vide !")
+    y0, y1 = ys.min(), ys.max() + 1
+    x0, x1 = xs.min(), xs.max() + 1
+    crop = arr[y0:y1, x0:x1]
+    ch, cw, _ = crop.shape
+
+    # Remplissage plus-proche-voisin des pixels transparents pour éviter tout halo sur les bords 3D
+    opaque = crop[:, :, 3] > 25
+    _, nearest_idx = distance_transform_edt(~opaque, return_indices=True)
+    filled_front = crop[:, :, :3][nearest_idx[0], nearest_idx[1]]
+
+    # Masque 96x96 pour détecter l'orientation avant par IoU
+    grid_n = 96
+    yy = np.linspace(0, ch - 1, grid_n).astype(int)
+    xx = np.linspace(0, cw - 1, grid_n).astype(int)
+    img_mask = opaque[np.ix_(yy, xx)]
+
+    verts = np.asarray(mesh.vertices, dtype=np.float64)
+    best_angle = 0
+    best_iou = -1.0
+
+    for deg in (0, 90, 180, 270):
+        rad = np.deg2rad(deg)
+        c, s = np.cos(rad), np.sin(rad)
+        rx = verts[:, 0] * c + verts[:, 2] * s
+        ry = verts[:, 1]
+        mnx, mxx = rx.min(), rx.max()
+        mny, mxy = ry.min(), ry.max()
+        if mxx - mnx < 1e-6 or mxy - mny < 1e-6:
+            continue
+        gx = np.clip(((rx - mnx) / (mxx - mnx) * (grid_n - 1)).astype(int), 0, grid_n - 1)
+        gy = np.clip(((mxy - ry) / (mxy - mny) * (grid_n - 1)).astype(int), 0, grid_n - 1)
+        m_mask = np.zeros((grid_n, grid_n), dtype=bool)
+        m_mask[gy, gx] = True
+        inter = np.logical_and(m_mask, img_mask).sum()
+        union = np.logical_or(m_mask, img_mask).sum()
+        iou = inter / max(1, union)
+        if iou > best_iou:
+            best_iou = iou
+            best_angle = deg
+
+    # Appliquer la rotation optimale pour que la face avant regarde vers +Z
+    if best_angle != 0:
+        import trimesh
+        rot = trimesh.transformations.rotation_matrix(np.deg2rad(best_angle), [0, 1, 0])
+        mesh.apply_transform(rot)
+
+    # Préparer l'image dos si disponible
+    filled_back = None
+    if back_rgba is not None:
+        barr = np.array(back_rgba, dtype=np.uint8)
+        bys, bxs = np.where(barr[:, :, 3] > 25)
+        if len(bxs) > 0:
+            bcrop = barr[bys.min():bys.max() + 1, bxs.min():bxs.max() + 1]
+            bop = bcrop[:, :, 3] > 25
+            _, bidx = distance_transform_edt(~bop, return_indices=True)
+            filled_back = bcrop[:, :, :3][bidx[0], bidx[1]]
+
+    # Subdiviser légèrement si le mesh a moins de 35k sommets pour des couleurs ultra-nettes
+    if len(mesh.vertices) < 35000:
+        mesh = mesh.subdivide()
+
+    verts = np.asarray(mesh.vertices, dtype=np.float64)
+    normals = np.asarray(mesh.vertex_normals, dtype=np.float64)
+    mnx, mxx = verts[:, 0].min(), verts[:, 0].max()
+    mny, mxy = verts[:, 1].min(), verts[:, 1].max()
+
+    u = np.clip((verts[:, 0] - mnx) / max(1e-6, mxx - mnx), 0.0, 1.0)
+    v = np.clip((mxy - verts[:, 1]) / max(1e-6, mxy - mny), 0.0, 1.0)
+
+    px = np.clip((u * (cw - 1)).astype(int), 0, cw - 1)
+    py = np.clip((v * (ch - 1)).astype(int), 0, ch - 1)
+    colors = filled_front[py, px].astype(np.float32)
+
+    if filled_back is not None:
+        bh, bw, _ = filled_back.shape
+        # Miroir horizontal pour aligner gauche/droite sur la face arrière (-Z)
+        bpx = np.clip(((1.0 - u) * (bw - 1)).astype(int), 0, bw - 1)
+        bpy = np.clip((v * (bh - 1)).astype(int), 0, bh - 1)
+        bcolors = filled_back[bpy, bpx].astype(np.float32)
+        # Transition douce autour de nz = 0
+        back_w = np.clip((-normals[:, 2] + 0.15) / 0.30, 0.0, 1.0)[:, None]
+        colors = colors * (1.0 - back_w) + bcolors * back_w
+    else:
+        # Légère ombre douce à l'arrière si pas de photo dos pour accentuer le volume 3D
+        back_shade = np.where(normals[:, 2] < 0, 0.90 + 0.10 * np.clip(normals[:, 1], 0.0, 1.0), 1.0)[:, None]
+        colors = colors * back_shade
+
+    rgba = np.zeros((len(verts), 4), dtype=np.uint8)
+    rgba[:, :3] = np.clip(colors, 0, 255).astype(np.uint8)
+    rgba[:, 3] = 255
+
+    import trimesh
+    mesh.visual = trimesh.visual.ColorVisuals(mesh=mesh, vertex_colors=rgba)
+    return mesh, best_angle, best_iou
+
+
 def run_pass2():
-    import gc, time, torch, trimesh
+    import gc, time, trimesh
     from PIL import Image
-    from hy3dgen.texgen import Hunyuan3DPaintPipeline
 
     todo = get_todo()
     if not todo:
         print('🎨 Passe 2 : tous les .glb finaux sont déjà prêts.')
         return
-    print('⏳ Passe 2/3 : Chargement du modèle de peinture 360°...', flush=True)
-    tex_pipe = Hunyuan3DPaintPipeline.from_pretrained('tencent/Hunyuan3D-2')
+    print('🎨 Passe 2/3 : Peinture 360° HD ultra-légère (zéro saturation RAM !)...', flush=True)
     for idx, (fname, stem) in enumerate(todo, 1):
         t0 = time.time()
         print(f'[{idx}/{len(todo)}] 🎨 Peinture 360° de {stem}...', flush=True)
         mesh = trimesh.load(os.path.join(TMP_DIR, f'{stem}_raw.glb'), force='mesh')
         img = Image.open(os.path.join(TMP_DIR, f'{stem}_clean.png')).convert('RGBA')
-        with torch.inference_mode():
-            textured = tex_pipe(mesh, image=img)
+
+        # Si une image dos existe dans VTM_3D/input (ex: gandalf_back.jpg), on l'utilise automatiquement !
+        back_img = None
+        for ext in ('.png', '.jpg', '.jpeg', '.webp'):
+            bp = os.path.join(INPUT_DIR, f'{stem}_back{ext}')
+            if os.path.exists(bp):
+                b = Image.open(bp).convert('RGB')
+                b.thumbnail((1024, 1024))
+                back_img = remove_bg_lightweight(b)
+                print(f'   📸 Image dos détectée : {stem}_back{ext}', flush=True)
+                break
+
+        textured, angle, iou = paint_mesh_from_image(mesh, img, back_img)
         out_glb = os.path.join(OUTPUT_DIR, f'{stem}.glb')
         textured.export(out_glb)
         mb = os.path.getsize(out_glb) / (1024 * 1024)
-        print(f'   ✅ Sauvegardé {stem}.glb ({mb:.1f} Mo) en {time.time() - t0:.0f}s !', flush=True)
+        print(
+            f'   ✅ Sauvegardé {stem}.glb ({mb:.1f} Mo, aligné {angle}° IoU={iou:.2f}) en {time.time() - t0:.1f}s !',
+            flush=True,
+        )
         del mesh, textured
         gc.collect()
-        torch.cuda.empty_cache()
 
 
 if __name__ == '__main__':
