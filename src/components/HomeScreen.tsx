@@ -34,7 +34,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 }) => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newCampaignId, setNewCampaignId] = useState<CampaignId>('bones_of_arnor');
-  const [selectedHeroes, setSelectedHeroes] = useState<string[]>(['aragorn', 'legolas']);
+  const [selectedHeroes, setSelectedHeroes] = useState<string[]>([]);
 
   const selectedCampaignDef = useMemo(
     () => getCampaignByIdOrName(newCampaignId),
@@ -43,13 +43,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const openCreateForCampaign = (cid: CampaignId) => {
     setNewCampaignId(cid);
+    setSelectedHeroes([]);
     setShowCreateModal(true);
   };
 
   const toggleHeroSelection = (heroId: string) => {
     setSelectedHeroes((prev) => {
       if (prev.includes(heroId)) {
-        if (prev.length === 1) return prev;
         return prev.filter((id) => id !== heroId);
       }
       if (prev.length >= 5) return prev;
@@ -58,6 +58,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   const handleConfirmCreate = () => {
+    if (selectedHeroes.length === 0) return;
     const def = getCampaignByIdOrName(newCampaignId);
     const created = createNewSession(def.name, newCampaignId, 'board', selectedHeroes);
     onCreateSession(created);
@@ -478,7 +479,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </button>
                 <button
                   onClick={handleConfirmCreate}
-                  className="flex-1 sm:flex-initial px-6 py-2.5 rounded-xl bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-display font-extrabold text-xs sm:text-sm tracking-wide shadow-lg transition cursor-pointer"
+                  disabled={selectedHeroes.length === 0}
+                  title={
+                    selectedHeroes.length === 0
+                      ? lang === 'en'
+                        ? 'Select at least 1 hero'
+                        : 'Sélectionnez au moins 1 héros'
+                      : undefined
+                  }
+                  className={`flex-1 sm:flex-initial px-6 py-2.5 rounded-xl font-display font-extrabold text-xs sm:text-sm tracking-wide shadow-lg transition ${
+                    selectedHeroes.length > 0
+                      ? 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 cursor-pointer'
+                      : 'bg-stone-800 text-stone-500 border border-stone-700 cursor-not-allowed'
+                  }`}
                 >
                   {lang === 'en' ? 'Launch Board' : 'Ouvrir le plateau'}
                 </button>
