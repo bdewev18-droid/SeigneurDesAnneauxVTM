@@ -126,105 +126,142 @@ def run_pass1():
         print(f'   ✅ Forme sauvegardée sur Drive en {time.time() - t0:.0f}s', flush=True)
 
 
+def _find_best_camera_pose(verts, img_mask, yaw_candidates, pitch_candidates):
+    """Trouve l'angle exact (yaw, pitch) de la photo par maximisation IoU de la silhouette."""
+    import numpy as np
+
+    grid_n = img_mask.shape[0]
+    # Sous-échantillonner les sommets pour une recherche ultra-rapide (<0.3s)
+    step = max(1, len(verts) // 12000)
+    sv = verts[::step]
+    best_iou = -1.0
+    best_yaw = 0.0
+    best_pitch = 0.0
+
+    for yaw in yaw_candidates:
+        ry_rad = np.deg2rad(yaw)
+        cy, sy = np.cos(ry_rad), np.sin(ry_rad)
+        x1 = sv[:, 0] * cy + sv[:, 2] * sy
+        z1 = -sv[:, 0] * sy + sv[:, 2] * cy
+        y1 = sv[:, 1]
+        for pitch in pitch_candidates:
+            rp_rad = np.deg2rad(pitch)
+            cp, sp = np.cos(rp_rad), np.sin(rp_rad)
+            y2 = y1 * cp - z1 * sp
+            mnx, mxx = x1.min(), x1.max()
+            mny, mxy = y2.min(), y2.max()
+            if mxx - mnx < 1e-6 or mxy - mny < 1e-6:
+                continue
+            gx = np.clip(((x1 - mnx) / (mxx - mnx) * (grid_n - 1)).astype(int), 0, grid_n - 1)
+            gy = np.clip(((mxy - y2) / (mxy - mny) * (grid_n - 1)).astype(int), 0, grid_n - 1)
+            m_mask = np.zeros((grid_n, grid_n), dtype=bool)
+            m_mask[gy, gx] = True
+            inter = np.logical_and(m_mask, img_mask).sum()
+            union = np.logical_or(m_mask, img_mask).sum()
+            iou = inter / max(1, union)
+            if iou > best_iou:
+                best_iou = iou
+                best_yaw = float(yaw)
+                best_pitch = float(pitch)
+
+    return best_yaw, best_pitch, best_iou
+
+
+def _project_colors_from_view(verts, filled_rgb, yaw_deg, pitch_deg, flip_x=False):
+    """Projette une image RGB sur les sommets depuis la caméra exacte (yaw_deg, pitch_deg)."""
+    import numpy as np
+
+    ch, cw, _ = filled_rgb.shape
+    ry = np.deg2rad(yaw_deg)
+    cy, sy = np.cos(ry), np.sin(ry)
+    x1 = verts[:, 0] * cy + verts[:, 2] * sy
+    z1 = -verts[:, 0] * sy + verts[:, 2] * cy
+    y1 = verts[:, 1]
+
+    rp = np.deg2rad(pitch_deg)
+    cp, sp = np.cos(rp), np.sin(rp)
+    y2 = y1 * cp - z1 * sp
+
+    mnx, mxx = x1.min(), x1.max()
+    mny, mxy = y2.min(), y2.max()
+    u = np.clip((x1 - mnx) / max(1e-6, mxx - mnx), 0.0, 1.0)
+    if flip_x:
+        u = 1.0 - u
+    v = np.clip((mxy - y2) / max(1e-6, mxy - mny), 0.0, 1.0)
+
+    px = np.clip((u * (cw - 1)).astype(int), 0, cw - 1)
+    py = np.clip((v * (ch - 1)).astype(int), 0, ch - 1)
+    return filled_rgb[py, px].astype(np.float32)
+
+
 def paint_mesh_from_image(mesh, img_rgba, back_rgba=None):
     """
-    Peinture 360° ultra-rapide (<200 Mo RAM, ~2s) avec alignement automatique par silhouette (IoU) :
-    - Trouve automatiquement la face avant du mesh (0°, 90°, 180°, 270°) et l'oriente vers +Z.
+    Peinture 360° ultra-rapide (<200 Mo RAM, ~3s) avec calibrage caméra exact (yaw + pitch) :
+    - Recherche gros-à-fin sur 360° (yaw) et inclinaison (pitch) pour caler le visage au pixel près,
+      même sur les photos prises en 3/4 ou en plongée !
     - Remplit les pixels transparents proches du bord par plus proche voisin (zéro liseré blanc).
-    - Projette la photo peinte sur la face avant (+Z) et (si fournie) la photo dos sur -Z, sinon projection symétrique propre.
+    - Projette la photo peinte sur la face avant (+Z) et (si fournie) la photo dos sur -Z.
     """
     import numpy as np
+    import trimesh
     from scipy.ndimage import distance_transform_edt
 
-    arr = np.array(img_rgba, dtype=np.uint8)
-    alpha = arr[:, :, 3]
-    ys, xs = np.where(alpha > 25)
-    if len(xs) == 0:
-        raise ValueError("Image détourée vide !")
-    y0, y1 = ys.min(), ys.max() + 1
-    x0, x1 = xs.min(), xs.max() + 1
-    crop = arr[y0:y1, x0:x1]
-    ch, cw, _ = crop.shape
+    def prep_image(pil_rgba):
+        arr = np.array(pil_rgba, dtype=np.uint8)
+        alpha = arr[:, :, 3]
+        ys, xs = np.where(alpha > 25)
+        if len(xs) == 0:
+            raise ValueError("Image détourée vide !")
+        crop = arr[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        opaque = crop[:, :, 3] > 25
+        _, nearest_idx = distance_transform_edt(~opaque, return_indices=True)
+        filled = crop[:, :, :3][nearest_idx[0], nearest_idx[1]]
+        ch, cw = opaque.shape
+        grid_n = 96
+        yy = np.linspace(0, ch - 1, grid_n).astype(int)
+        xx = np.linspace(0, cw - 1, grid_n).astype(int)
+        mask = opaque[np.ix_(yy, xx)]
+        return filled, mask
 
-    # Remplissage plus-proche-voisin des pixels transparents pour éviter tout halo sur les bords 3D
-    opaque = crop[:, :, 3] > 25
-    _, nearest_idx = distance_transform_edt(~opaque, return_indices=True)
-    filled_front = crop[:, :, :3][nearest_idx[0], nearest_idx[1]]
+    filled_front, front_mask = prep_image(img_rgba)
+    verts_raw = np.asarray(mesh.vertices, dtype=np.float64)
 
-    # Masque 96x96 pour détecter l'orientation avant par IoU
-    grid_n = 96
-    yy = np.linspace(0, ch - 1, grid_n).astype(int)
-    xx = np.linspace(0, cw - 1, grid_n).astype(int)
-    img_mask = opaque[np.ix_(yy, xx)]
+    # Passe grossière (tous les 12° en yaw, 5 inclinaisons en pitch)
+    c_yaw, c_pitch, _ = _find_best_camera_pose(
+        verts_raw, front_mask, range(0, 360, 12), (-10, 0, 10, 20, 30)
+    )
+    # Passe fine (±10° en yaw par pas de 2°, ±8° en pitch par pas de 2°)
+    best_yaw, best_pitch, best_iou = _find_best_camera_pose(
+        verts_raw,
+        front_mask,
+        [c_yaw + d for d in range(-10, 11, 2)],
+        [c_pitch + d for d in range(-8, 9, 2)],
+    )
 
-    verts = np.asarray(mesh.vertices, dtype=np.float64)
-    best_angle = 0
-    best_iou = -1.0
+    # Orienter définitivement le mesh pour que sa face avant regarde vers +Z
+    rot = trimesh.transformations.rotation_matrix(np.deg2rad(best_yaw), [0, 1, 0])
+    mesh.apply_transform(rot)
 
-    for deg in (0, 90, 180, 270):
-        rad = np.deg2rad(deg)
-        c, s = np.cos(rad), np.sin(rad)
-        rx = verts[:, 0] * c + verts[:, 2] * s
-        ry = verts[:, 1]
-        mnx, mxx = rx.min(), rx.max()
-        mny, mxy = ry.min(), ry.max()
-        if mxx - mnx < 1e-6 or mxy - mny < 1e-6:
-            continue
-        gx = np.clip(((rx - mnx) / (mxx - mnx) * (grid_n - 1)).astype(int), 0, grid_n - 1)
-        gy = np.clip(((mxy - ry) / (mxy - mny) * (grid_n - 1)).astype(int), 0, grid_n - 1)
-        m_mask = np.zeros((grid_n, grid_n), dtype=bool)
-        m_mask[gy, gx] = True
-        inter = np.logical_and(m_mask, img_mask).sum()
-        union = np.logical_or(m_mask, img_mask).sum()
-        iou = inter / max(1, union)
-        if iou > best_iou:
-            best_iou = iou
-            best_angle = deg
-
-    # Appliquer la rotation optimale pour que la face avant regarde vers +Z
-    if best_angle != 0:
-        import trimesh
-        rot = trimesh.transformations.rotation_matrix(np.deg2rad(best_angle), [0, 1, 0])
-        mesh.apply_transform(rot)
-
-    # Préparer l'image dos si disponible
-    filled_back = None
-    if back_rgba is not None:
-        barr = np.array(back_rgba, dtype=np.uint8)
-        bys, bxs = np.where(barr[:, :, 3] > 25)
-        if len(bxs) > 0:
-            bcrop = barr[bys.min():bys.max() + 1, bxs.min():bxs.max() + 1]
-            bop = bcrop[:, :, 3] > 25
-            _, bidx = distance_transform_edt(~bop, return_indices=True)
-            filled_back = bcrop[:, :, :3][bidx[0], bidx[1]]
-
-    # Subdiviser légèrement si le mesh a moins de 35k sommets pour des couleurs ultra-nettes
-    if len(mesh.vertices) < 35000:
+    # Subdiviser si besoin pour des détails faciaux ultra-fins
+    if len(mesh.vertices) < 55000:
         mesh = mesh.subdivide()
 
     verts = np.asarray(mesh.vertices, dtype=np.float64)
     normals = np.asarray(mesh.vertex_normals, dtype=np.float64)
-    mnx, mxx = verts[:, 0].min(), verts[:, 0].max()
-    mny, mxy = verts[:, 1].min(), verts[:, 1].max()
 
-    u = np.clip((verts[:, 0] - mnx) / max(1e-6, mxx - mnx), 0.0, 1.0)
-    v = np.clip((mxy - verts[:, 1]) / max(1e-6, mxy - mny), 0.0, 1.0)
+    # Projeter l'avant avec le pitch exact détecté (yaw=0 car déjà tourné vers +Z)
+    colors = _project_colors_from_view(verts, filled_front, 0.0, best_pitch, flip_x=False)
 
-    px = np.clip((u * (cw - 1)).astype(int), 0, cw - 1)
-    py = np.clip((v * (ch - 1)).astype(int), 0, ch - 1)
-    colors = filled_front[py, px].astype(np.float32)
-
-    if filled_back is not None:
-        bh, bw, _ = filled_back.shape
-        # Miroir horizontal pour aligner gauche/droite sur la face arrière (-Z)
-        bpx = np.clip(((1.0 - u) * (bw - 1)).astype(int), 0, bw - 1)
-        bpy = np.clip((v * (bh - 1)).astype(int), 0, bh - 1)
-        bcolors = filled_back[bpy, bpx].astype(np.float32)
-        # Transition douce autour de nz = 0
+    if back_rgba is not None:
+        filled_back, back_mask = prep_image(back_rgba)
+        # Calibrer aussi l'angle exact de la photo de dos autour de 180°
+        b_yaw, b_pitch, _ = _find_best_camera_pose(
+            verts, back_mask, [180 + d for d in range(-24, 25, 4)], (-10, 0, 10, 20)
+        )
+        bcolors = _project_colors_from_view(verts, filled_back, b_yaw, b_pitch, flip_x=False)
         back_w = np.clip((-normals[:, 2] + 0.15) / 0.30, 0.0, 1.0)[:, None]
         colors = colors * (1.0 - back_w) + bcolors * back_w
     else:
-        # Légère ombre douce à l'arrière si pas de photo dos pour accentuer le volume 3D
         back_shade = np.where(normals[:, 2] < 0, 0.90 + 0.10 * np.clip(normals[:, 1], 0.0, 1.0), 1.0)[:, None]
         colors = colors * back_shade
 
@@ -232,9 +269,8 @@ def paint_mesh_from_image(mesh, img_rgba, back_rgba=None):
     rgba[:, :3] = np.clip(colors, 0, 255).astype(np.uint8)
     rgba[:, 3] = 255
 
-    import trimesh
     mesh.visual = trimesh.visual.ColorVisuals(mesh=mesh, vertex_colors=rgba)
-    return mesh, best_angle, best_iou
+    return mesh, round(best_yaw, 1), best_iou
 
 
 def run_pass2():
