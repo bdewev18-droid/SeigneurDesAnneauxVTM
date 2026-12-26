@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BuiltinTileAsset } from '../data/tileAssetsManifest';
+import { SceneryProp } from '../data/tiles3dManifest';
 import { WORLD_TILE_SCALE } from './hexSnap';
 
 const SCALE = 0.02; // matches Board3DView SCALE (100px 2D -> 2.0 3D units)
@@ -336,29 +337,171 @@ function buildVillageWell3D(scale = 1.0): THREE.Group {
   return g;
 }
 
+const ELVEN_MARBLE_MAT = new THREE.MeshStandardMaterial({ color: 0xded9cc, roughness: 0.55, metalness: 0.15 });
+const ELVEN_DOME_MAT = new THREE.MeshStandardMaterial({ color: 0x5c8c84, roughness: 0.45, metalness: 0.35 });
+const RUIN_STONE_MAT = new THREE.MeshStandardMaterial({ color: 0x736f65, roughness: 0.92, flatShading: true });
+const PINE_MAT_A = new THREE.MeshStandardMaterial({ color: 0x2a4526, roughness: 0.88 });
+const PINE_MAT_B = new THREE.MeshStandardMaterial({ color: 0x35572f, roughness: 0.86 });
+
+/** Detailed multi-tier sculpted conifer / pine tree with wind sway */
+function buildRichPine3D(
+  scale: number,
+  phase: number,
+  animated: DioramaAnimatedItem[]
+): THREE.Group {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.045 * scale, 0.085 * scale, 0.34 * scale, 6), BARK_MAT);
+  trunk.position.y = 0.17 * scale;
+  trunk.castShadow = true;
+  g.add(trunk);
+
+  const canopy = new THREE.Group();
+  const tiers: Array<[number, number, number, THREE.Material]> = [
+    [0.34, 0.25, 0.34, PINE_MAT_A],
+    [0.54, 0.19, 0.30, PINE_MAT_B],
+    [0.72, 0.13, 0.24, PINE_MAT_A],
+  ];
+  for (const [py, r, h, mat] of tiers) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r * scale, h * scale, 7), mat);
+    cone.position.y = py * scale;
+    cone.castShadow = true;
+    cone.receiveShadow = true;
+    canopy.add(cone);
+  }
+  g.add(canopy);
+  animated.push({ obj: canopy, kind: 'sway', phase, baseY: 0 });
+  return g;
+}
+
+/** Ancient Arnor/Moria weathered stone ruin archway & broken columns */
+function buildStoneRuinArch3D(scale: number, rotY: number): THREE.Group {
+  const g = new THREE.Group();
+  g.rotation.y = rotY;
+  const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.13 * scale, 0.52 * scale, 0.13 * scale), RUIN_STONE_MAT);
+  p1.position.set(-0.22 * scale, 0.26 * scale, 0);
+  p1.castShadow = true;
+  g.add(p1);
+
+  const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.13 * scale, 0.38 * scale, 0.13 * scale), RUIN_STONE_MAT);
+  p2.position.set(0.22 * scale, 0.19 * scale, 0);
+  p2.castShadow = true;
+  g.add(p2);
+
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.62 * scale, 0.11 * scale, 0.15 * scale), RUIN_STONE_MAT);
+  lintel.position.set(-0.04 * scale, 0.50 * scale, 0);
+  lintel.rotation.z = -0.14;
+  lintel.castShadow = true;
+  g.add(lintel);
+
+  const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11 * scale, 0), MOSS_ROCK_MAT);
+  rubble.position.set(0.16 * scale, 0.06 * scale, 0.12 * scale);
+  g.add(rubble);
+  return g;
+}
+
+/** Graceful Elven pavilion with marble columns & glowing teal-silver dome */
+function buildElvenPavilion3D(scale: number): THREE.Group {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * scale, 0.46 * scale, 0.10 * scale, 8), ELVEN_MARBLE_MAT);
+  base.position.y = 0.05 * scale;
+  base.receiveShadow = true;
+  g.add(base);
+
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI * 2) / 6;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.032 * scale, 0.038 * scale, 0.48 * scale, 8), ELVEN_MARBLE_MAT);
+    col.position.set(Math.cos(a) * 0.32 * scale, 0.34 * scale, Math.sin(a) * 0.32 * scale);
+    col.castShadow = true;
+    g.add(col);
+  }
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.38 * scale, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    ELVEN_DOME_MAT
+  );
+  dome.position.y = 0.56 * scale;
+  dome.castShadow = true;
+  g.add(dome);
+
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.05 * scale, 0.22 * scale, 8), ELVEN_MARBLE_MAT);
+  spire.position.y = 1.02 * scale;
+  g.add(spire);
+  return g;
+}
+
+/** Arched medieval stone bridge with low side parapets */
+function buildStoneBridge3D(scale: number, rotY: number): THREE.Group {
+  const g = new THREE.Group();
+  g.rotation.y = rotY;
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.86 * scale, 0.09 * scale, 0.42 * scale), RUIN_STONE_MAT);
+  deck.position.y = 0.14 * scale;
+  deck.castShadow = true;
+  deck.receiveShadow = true;
+  g.add(deck);
+
+  for (const sz of [-0.19, 0.19]) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.86 * scale, 0.15 * scale, 0.06 * scale), RUIN_STONE_MAT);
+    wall.position.set(0, 0.24 * scale, sz * scale);
+    wall.castShadow = true;
+    g.add(wall);
+  }
+  return g;
+}
+
+/** Glowing Moria / Cavern crystal cluster */
+function buildCaveCrystal3D(scale: number, hexColor: string): THREE.Group {
+  const g = new THREE.Group();
+  const c = new THREE.Color(hexColor || '#58c4e8');
+  const mat = new THREE.MeshStandardMaterial({
+    color: c,
+    emissive: c,
+    emissiveIntensity: 1.15,
+    roughness: 0.22,
+    metalness: 0.2,
+  });
+  const spikes: Array<[number, number, number, number, number]> = [
+    [0, 0.24, 0, 0.07, 0.48],
+    [0.10, 0.17, 0.06, 0.05, 0.34],
+    [-0.09, 0.15, -0.05, 0.045, 0.30],
+  ];
+  for (const [px, py, pz, r, h] of spikes) {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r * scale, h * scale, 5), mat);
+    m.position.set(px * scale, py * scale, pz * scale);
+    m.rotation.z = px * 1.4;
+    m.rotation.x = pz * 1.2;
+    m.castShadow = true;
+    g.add(m);
+  }
+  return g;
+}
+
 export const PROTOTYPE_DIORAMA_TILES = new Set(['101A', '203B', '300B']);
 
 /**
- * Hand-crafted rich 3D Diorama prototype for tiles 101A, 203B, and 300B.
- * Placed accurately on top of each tile's artwork while keeping hero movement spaces clear.
+ * Builds rich 3D Diorama scenery for ANY Journey tile:
+ * - Handcrafted bespoke layouts for 101A, 203B, 300B
+ * - Rich multi-part 3D builders driven by `manifestProps` for all other 80 Journey tiles
+ * Every placed prop is also pushed into `outProps` so Board3DView can dynamically clear
+ * scenery underneath any Hero miniature (ensuring Hero & glowing base ALWAYS have priority!).
  */
 export function createRichDioramaForTile(
   tileKey: string,
   planeW: number,
   planeH: number,
-  animated: DioramaAnimatedItem[]
+  animated: DioramaAnimatedItem[],
+  manifestProps?: SceneryProp[],
+  outProps?: THREE.Object3D[]
 ): THREE.Group | null {
   const key = tileKey.toUpperCase();
-  if (!PROTOTYPE_DIORAMA_TILES.has(key)) return null;
+  if (key.startsWith('C')) return null; // Battle boards use placeable 3D battle terrains
 
   const group = new THREE.Group();
   const place = (obj: THREE.Object3D, u: number, v: number, y = 0.10) => {
     obj.position.set((u - 0.5) * planeW, y, (v - 0.5) * planeH);
     group.add(obj);
+    if (outProps) outProps.push(obj);
   };
 
   if (key === '101A') {
-    // Lush Eriador valley with twin ponds, oaks, autumn crimson bushes, granite crags & glowing campfire
     place(buildRichOak3D(1.05, false, 0.4, animated), 0.24, 0.43, 0.12);
     place(buildRichOak3D(0.92, false, 1.7, animated), 0.47, 0.29, 0.14);
     place(buildRichOak3D(1.0, false, 2.8, animated), 0.39, 0.66, 0.12);
@@ -373,31 +516,28 @@ export function createRichDioramaForTile(
     place(buildRockOutcrop3D(0.85, 2.1), 0.23, 0.87, 0.10);
     place(buildRockOutcrop3D(0.75, 1.2), 0.58, 0.14, 0.10);
 
-    // Warm glowing campfire along the clearing trail
     place(buildCampfire3D(animated), 0.59, 0.42, 0.10);
-  } else if (key === '203B') {
-    // Borderland trail with wooden palisade fences, misty marsh glow on left & dense ridge forest
+    return group;
+  }
+
+  if (key === '203B') {
     place(buildRichOak3D(1.05, false, 0.6, animated), 0.32, 0.24, 0.14);
     place(buildRichOak3D(1.1, false, 1.9, animated), 0.44, 0.22, 0.14);
     place(buildRichOak3D(0.95, false, 3.1, animated), 0.87, 0.51, 0.12);
     place(buildRichOak3D(0.9, false, 4.4, animated), 0.85, 0.83, 0.12);
     place(buildRichOak3D(0.85, false, 5.2, animated), 0.47, 0.10, 0.14);
 
-    // Crimson autumn shrubs matching exact spots on 203B artwork
     place(buildBushCluster3D(1.05, true), 0.13, 0.44, 0.10);
     place(buildBushCluster3D(1.0, true), 0.64, 0.30, 0.10);
     place(buildBushCluster3D(0.95, true), 0.66, 0.58, 0.10);
     place(buildBushCluster3D(1.05, true), 0.90, 0.72, 0.10);
 
-    // Rustic wooden fences framing the eastern trail
     place(buildWoodenFence3D(0.65, 0.42), 0.71, 0.43, 0.10);
     place(buildWoodenFence3D(0.55, -1.25), 0.72, 0.57, 0.10);
 
-    // Mossy granite rocks
     place(buildRockOutcrop3D(0.95, 0.8), 0.71, 0.26, 0.10);
     place(buildRockOutcrop3D(0.85, 2.3), 0.62, 0.64, 0.10);
 
-    // Subtle glowing marsh mist floating above the bright yellow-green pool on the left
     const mist = new THREE.Mesh(
       new THREE.CylinderGeometry(0.65, 0.85, 0.18, 16, 1, true),
       new THREE.MeshBasicMaterial({
@@ -410,8 +550,10 @@ export function createRichDioramaForTile(
     );
     place(mist, 0.28, 0.60, 0.20);
     animated.push({ obj: mist, kind: 'mist', phase: 0.8, baseY: 0.20 });
-  } else if (key === '300B') {
-    // Bree Village: 11 half-timbered medieval cottages with ochre & purple-slate roofs + glowing amber windows!
+    return group;
+  }
+
+  if (key === '300B') {
     place(buildBreeHouse3D(0.92, 0.35, false), 0.11, 0.23, 0.12);
     place(buildBreeHouse3D(0.90, -0.55, false), 0.13, 0.34, 0.12);
     place(buildBreeHouse3D(1.18, 0.22, false), 0.30, 0.19, 0.13);
@@ -427,12 +569,10 @@ export function createRichDioramaForTile(
     place(buildBreeHouse3D(0.92, -0.42, true), 0.51, 0.77, 0.12);
     place(buildBreeHouse3D(1.02, 0.28, false), 0.62, 0.71, 0.12);
 
-    // Stone village well & rustic fences
     place(buildVillageWell3D(0.95), 0.50, 0.40, 0.12);
     place(buildWoodenFence3D(0.70, 0.72), 0.53, 0.24, 0.10);
     place(buildWoodenFence3D(0.68, 0.35), 0.44, 0.83, 0.10);
 
-    // Village oaks & crimson garden shrubs
     place(buildRichOak3D(0.82, false, 0.9, animated), 0.25, 0.43, 0.12);
     place(buildRichOak3D(0.85, false, 2.2, animated), 0.52, 0.36, 0.12);
     place(buildBushCluster3D(0.9, true), 0.23, 0.34, 0.10);
@@ -440,6 +580,41 @@ export function createRichDioramaForTile(
     place(buildBushCluster3D(0.85, true), 0.54, 0.71, 0.10);
     place(buildRockOutcrop3D(0.85, 1.1), 0.10, 0.55, 0.10);
     place(buildRockOutcrop3D(0.95, 2.4), 0.35, 0.67, 0.10);
+    return group;
+  }
+
+  // All other 80 Journey tiles: rich multi-part 3D builders driven by each tile's exact artwork manifest!
+  if (!manifestProps || manifestProps.length === 0) return null;
+
+  for (let i = 0; i < manifestProps.length; i++) {
+    const [u, v, type, rawScale, hexColor, rotRad] = manifestProps[i];
+    const s = Math.min(1.25, Math.max(0.7, rawScale || 0.95));
+    const phase = u * 19 + v * 11 + i * 0.7;
+
+    if (type === 'h') {
+      const isSlate = Boolean(hexColor && (hexColor.toLowerCase().includes('7') || hexColor.toLowerCase().includes('8') || hexColor.toLowerCase().includes('6')));
+      place(buildBreeHouse3D(s * 0.95, rotRad || (i % 3) * 0.4 - 0.4, isSlate), u, v, 0.12);
+    } else if (type === 'e') {
+      place(buildElvenPavilion3D(s * 1.05), u, v, 0.12);
+    } else if (type === 'w') {
+      place(buildStoneRuinArch3D(s * 1.0, rotRad || (i * 0.9)), u, v, 0.11);
+    } else if (type === 'b') {
+      place(buildStoneBridge3D(s * 1.05, rotRad || 0), u, v, 0.10);
+    } else if (type === 'c') {
+      place(buildCaveCrystal3D(s * 1.0, hexColor), u, v, 0.11);
+    } else if (type === 'p') {
+      place(buildRichPine3D(s * 0.92, phase, animated), u, v, 0.12);
+    } else if (type === 'o') {
+      place(buildRichOak3D(s * 0.90, false, phase, animated), u, v, 0.12);
+    } else if (type === 'a') {
+      if (i % 2 === 0) {
+        place(buildBushCluster3D(s * 0.95, true), u, v, 0.10);
+      } else {
+        place(buildRichOak3D(s * 0.85, true, phase, animated), u, v, 0.12);
+      }
+    } else if (type === 'r') {
+      place(buildRockOutcrop3D(s * 0.90, rotRad || i * 1.3), u, v, 0.10);
+    }
   }
 
   return group;

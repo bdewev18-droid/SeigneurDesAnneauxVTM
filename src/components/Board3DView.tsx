@@ -14,7 +14,6 @@ import {
 } from '../lib/battleElements3D';
 import {
   DioramaAnimatedItem,
-  PROTOTYPE_DIORAMA_TILES,
   createRichDioramaForTile,
   createTileHexPlinth3D,
 } from '../lib/tileDiorama3D';
@@ -786,6 +785,7 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   );
   heroHalo.rotation.x = -Math.PI / 2;
   heroHalo.position.y = 0.055;
+  heroHalo.renderOrder = 10;
   heroHalo.name = 'heroHalo';
   group.add(heroHalo);
 
@@ -801,6 +801,7 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   );
   heroRim.rotation.x = Math.PI / 2;
   heroRim.position.y = 0.075;
+  heroRim.renderOrder = 10;
   heroRim.name = 'heroRim';
   group.add(heroRim);
 
@@ -817,6 +818,7 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.065;
+  ring.renderOrder = 11;
   ring.name = 'selectionRing';
   group.add(ring);
 
@@ -1202,6 +1204,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     const flagShaderMaterials: THREE.ShaderMaterial[] = [];
     const swayingTrees: Array<{ obj: THREE.Object3D; phase: number; amp: number }> = [];
     const dioramaAnimated: DioramaAnimatedItem[] = [];
+    const dioramaPropObjects: THREE.Object3D[] = [];
     const clickableTileMeshes: THREE.Object3D[] = [];
     const clickableFlagGroups: THREE.Object3D[] = [];
     const clickableOtherTokens: THREE.Object3D[] = [];
@@ -1301,21 +1304,17 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           tileGroup.add(waterMesh);
           waterShaderMaterials.push(waterMat);
 
-          // Real 3D Diorama Scenery:
-          // - Handcrafted Rich 3D Diorama Prototype on 101A, 203B, 300B (revealed when explored!)
-          // - Automatic sparse props on other tiles
-          if (showDioramaProps) {
-            if (PROTOTYPE_DIORAMA_TILES.has(key)) {
-              if (!isFog) {
-                const richDiorama = createRichDioramaForTile(key, planeW, planeH, dioramaAnimated);
-                if (richDiorama) tileGroup.add(richDiorama);
-              }
-            } else if (info3D.props && info3D.props.length > 0) {
-              for (const prop of info3D.props) {
-                const prop3D = createSceneryProp3D(prop, planeW, planeH, isFog, swayingTrees);
-                tileGroup.add(prop3D);
-              }
-            }
+          // Rich 3D Diorama Scenery across ALL 83 Journey tiles (revealed when explored; clears automatically under Heroes!)
+          if (showDioramaProps && !isFog) {
+            const richDiorama = createRichDioramaForTile(
+              key,
+              planeW,
+              planeH,
+              dioramaAnimated,
+              info3D.props,
+              dioramaPropObjects
+            );
+            if (richDiorama) tileGroup.add(richDiorama);
           }
         } else {
           const topMat = new THREE.MeshStandardMaterial({
@@ -1636,6 +1635,14 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     const resizeObs = new ResizeObserver(onResize);
     resizeObs.observe(container);
 
+    // Cache each diorama prop's world (x, z) once for instant hero-priority clearance
+    scene.updateMatrixWorld(true);
+    const tmpPropWorld = new THREE.Vector3();
+    const dioramaPropCoords = dioramaPropObjects.map((obj) => {
+      obj.getWorldPosition(tmpPropWorld);
+      return { obj, wx: tmpPropWorld.x, wz: tmpPropWorld.z, curScale: 1 };
+    });
+
     const clock = new THREE.Clock();
     let rafId = 0;
 
@@ -1647,6 +1654,33 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       for (const wm of waterShaderMaterials) wm.uniforms.uTime.value = elapsed;
       for (const mm of mistShaderMaterials) mm.uniforms.uTime.value = elapsed;
       for (const fm of flagShaderMaterials) fm.uniforms.uTime.value = elapsed;
+
+      // Hero / Base Priority over Scenery: smoothly clear any tree/bush/house/rock within 0.95 units of a Hero!
+      if (dioramaPropCoords.length > 0 && heroGroups.size > 0) {
+        const heroPosList: Array<[number, number]> = [];
+        heroGroups.forEach((hg) => {
+          heroPosList.push([hg.position.x, hg.position.z]);
+        });
+        const clearanceSq = 0.96 * 0.96;
+        const lerpRate = Math.min(1, dt * 12);
+        for (const p of dioramaPropCoords) {
+          let blocked = false;
+          for (let i = 0; i < heroPosList.length; i++) {
+            const dx = p.wx - heroPosList[i][0];
+            const dz = p.wz - heroPosList[i][1];
+            if (dx * dx + dz * dz < clearanceSq) {
+              blocked = true;
+              break;
+            }
+          }
+          const targetScale = blocked ? 0.001 : 1.0;
+          if (Math.abs(p.curScale - targetScale) > 0.004) {
+            p.curScale += (targetScale - p.curScale) * lerpRate;
+            p.obj.scale.setScalar(p.curScale);
+            p.obj.visible = p.curScale > 0.04;
+          }
+        }
+      }
 
       // Gentle Middle-earth breeze swaying 3D tree canopies
       for (const st of swayingTrees) {
