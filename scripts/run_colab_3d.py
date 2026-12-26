@@ -238,7 +238,12 @@ def paint_mesh_from_image(mesh, img_rgba, back_rgba=None):
 
 
 def run_pass2():
-    import gc, time, trimesh
+    import gc, time
+    try:
+        import trimesh
+    except ImportError:
+        subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', 'trimesh', 'scipy'])
+        import trimesh
     from PIL import Image
 
     todo = get_todo()
