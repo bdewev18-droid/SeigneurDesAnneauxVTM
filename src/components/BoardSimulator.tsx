@@ -1136,6 +1136,103 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             )}
           </div>
         </aside>
+
+          {/* Juxtaposed Thin Vertical Pions / Terrains Dock (filtered to Voyage vs Combat — no tab switching needed!) */}
+          <div className="hidden md:flex flex-col items-center w-[68px] shrink-0 h-full min-h-0 border-r border-amber-500/20 bg-[#0f130f]/95 py-2 px-1.5 gap-1.5 overflow-y-auto z-20">
+            <div className="text-[9px] uppercase tracking-wider font-bold text-amber-300/80 text-center pb-1 border-b border-stone-800 w-full">
+              {board.activeMap === 'journey' ? 'Pions' : 'Combat'}
+            </div>
+
+            {/* Party Heroes quick-spawn */}
+            {party.map((h) => {
+              const tpl = getHeroTemplate(h.heroId);
+              const payload = {
+                category: 'hero' as const,
+                templateId: h.heroId,
+                label: h.name,
+                color: h.color,
+                heroUid: h.uid,
+              };
+              return (
+                <button
+                  key={h.uid}
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(
+                      'application/vtm-board-item',
+                      JSON.stringify({ kind: 'token', token: payload })
+                    );
+                    e.dataTransfer.effectAllowed = 'copy';
+                  }}
+                  onClick={() => spawnToken(payload)}
+                  title={`Placer ${h.name}`}
+                  className="w-12 h-12 rounded-xl bg-stone-900/90 hover:bg-amber-950/50 border border-amber-500/35 hover:border-amber-400 p-0.5 flex items-center justify-center transition cursor-grab active:cursor-grabbing shrink-0 overflow-hidden"
+                >
+                  {tpl?.portrait ? (
+                    <img
+                      src={tpl.portrait}
+                      alt={h.name}
+                      draggable={false}
+                      className="w-full h-full object-cover object-top rounded-lg pointer-events-none"
+                    />
+                  ) : (
+                    <span className="text-[11px] font-bold text-amber-200">
+                      {h.name.slice(0, 2).toUpperCase()}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+
+            <div className="w-8 h-px bg-stone-800 my-0.5 shrink-0" />
+
+            {/* Mode-specific tokens: Interaction tokens for Journey Map, 3D Combat Terrains (+ Search/Threat) for Battle Map */}
+            {(board.activeMap === 'journey'
+              ? INTERACTION_TOKENS.map((t) => ({ ...t, cat: 'interaction' as const }))
+              : [
+                  ...TERRAIN_TOKENS.map((t) => ({ ...t, cat: 'terrain' as const })),
+                  ...INTERACTION_TOKENS.filter((t) => t.id === 'search' || t.id === 'threat').map((t) => ({
+                    ...t,
+                    cat: 'interaction' as const,
+                  })),
+                ]
+            ).map((item) => {
+              const payload = {
+                category: item.cat,
+                templateId: item.id,
+                label: item.label,
+                color: item.color,
+                icon: item.emoji,
+              };
+              return (
+                <button
+                  key={item.id}
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(
+                      'application/vtm-board-item',
+                      JSON.stringify({ kind: 'token', token: payload })
+                    );
+                    e.dataTransfer.effectAllowed = 'copy';
+                  }}
+                  onClick={() => spawnToken(payload)}
+                  title={item.label}
+                  className="w-12 h-12 rounded-xl bg-stone-900/85 hover:bg-stone-800 border border-stone-700/80 hover:border-amber-400/70 p-1.5 flex items-center justify-center transition cursor-grab active:cursor-grabbing shrink-0"
+                >
+                  {item.image ? (
+                    <img
+                      src={item.image}
+                      alt={item.label}
+                      draggable={false}
+                      className="w-full h-full object-contain drop-shadow pointer-events-none"
+                    />
+                  ) : (
+                    <span className="text-lg">{item.emoji}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </>
       )}
 
@@ -1152,36 +1249,25 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
               {paletteOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
             </button>
 
-            {/* Switch Journey vs Battle Map */}
-            <div className="flex items-center bg-stone-950/90 border border-amber-500/30 rounded-xl p-0.5 sm:p-1 shadow-lg shrink-0">
-              <button
-                onClick={() =>
-                  onUpdateSession((s) => ({ ...s, board: { ...s.board, activeMap: 'journey' } }))
-                }
-                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium transition whitespace-nowrap ${
-                  board.activeMap === 'journey'
-                    ? 'bg-amber-600/30 text-amber-100 border border-amber-400/40'
-                    : 'text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                <MapIcon className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden xs:inline sm:inline">Voyage</span>
-                <span>({board.journey.tiles.length})</span>
-              </button>
-              <button
-                onClick={() =>
-                  onUpdateSession((s) => ({ ...s, board: { ...s.board, activeMap: 'battle' } }))
-                }
-                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium transition whitespace-nowrap ${
-                  board.activeMap === 'battle'
-                    ? 'bg-red-600/30 text-red-100 border border-red-400/40'
-                    : 'text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                <Swords className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden xs:inline sm:inline">Combat</span>
-                <span>({board.battle.tiles.length})</span>
-              </button>
+            {/* Active Chapter Mode Badge (locked per chapter — chosen at chapter start!) */}
+            <div
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold shadow-lg shrink-0 whitespace-nowrap ${
+                board.activeMap === 'journey'
+                  ? 'bg-amber-950/90 border-amber-500/45 text-amber-100'
+                  : 'bg-red-950/90 border-red-500/45 text-red-100'
+              }`}
+            >
+              {board.activeMap === 'journey' ? (
+                <>
+                  <MapIcon className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>Voyage ({board.journey.tiles.length})</span>
+                </>
+              ) : (
+                <>
+                  <Swords className="w-3.5 h-3.5 text-red-300 shrink-0" />
+                  <span>Combat ({board.battle.tiles.length})</span>
+                </>
+              )}
             </div>
             {/* Switch 2D Flat <-> 3D Living Diorama */}
             <div className="flex items-center bg-stone-950/90 border border-amber-500/35 rounded-xl p-0.5 sm:p-1 shadow-lg shrink-0">

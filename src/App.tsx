@@ -137,11 +137,67 @@ export function App() {
     setView('board');
   };
 
+  const [pendingChapterChoice, setPendingChapterChoice] = useState<{ chapter: number } | null>(null);
+
   const handleCreateSession = (session: GameSession) => {
     setSessions((prev) => [session, ...prev]);
     setActiveSessionId(session.id);
     setView('board');
+    setPendingChapterChoice({ chapter: session.chapter ?? 1 });
     scheduleCloudSync(session);
+  };
+
+  const handleSelectChapterBoardType = (chosenMap: 'journey' | 'battle') => {
+    if (!activeSession || !pendingChapterChoice) return;
+    const chap = pendingChapterChoice.chapter;
+    setPendingChapterChoice(null);
+
+    const { journeyTiles, battleTiles } = buildChapterStartingTiles(activeSession.campaignId, chap);
+    const defaultBattleTile =
+      battleTiles.length > 0
+        ? battleTiles
+        : [
+            {
+              uid: uid(),
+              code: 'C1',
+              side: 'A' as const,
+              gridX: 0,
+              gridY: 0,
+              rotation: 0,
+              explored: true,
+              locked: false,
+            },
+          ];
+
+    const freshHeroTokens = activeSession.party.map((h, idx) => ({
+      uid: uid(),
+      category: 'hero' as const,
+      templateId: h.heroId,
+      label: h.name,
+      x: 120 + idx * 54,
+      y: 120,
+      color: h.color,
+      heroUid: h.uid,
+    }));
+
+    handleUpdateSession((s) => ({
+      ...s,
+      chapter: chap,
+      round: 1,
+      status: 'in_progress',
+      board: {
+        ...s.board,
+        activeMap: chosenMap,
+        journey: {
+          tiles: chosenMap === 'journey' ? journeyTiles : [],
+          tokens: chosenMap === 'journey' ? freshHeroTokens : [],
+        },
+        battle: {
+          tiles: chosenMap === 'battle' ? defaultBattleTile : [],
+          tokens: chosenMap === 'battle' ? freshHeroTokens : [],
+        },
+      },
+    }));
   };
 
   const handleDeleteSession = async (id: string) => {
@@ -175,40 +231,8 @@ export function App() {
     }
 
     const nextChapter = currentChapter + 1;
-    const { activeMap, journeyTiles, battleTiles } = buildChapterStartingTiles(
-      activeSession.campaignId,
-      nextChapter
-    );
-
-    const freshHeroTokens = activeSession.party.map((h, idx) => ({
-      uid: uid(),
-      category: 'hero' as const,
-      templateId: h.heroId,
-      label: h.name,
-      x: 100 + idx * 54,
-      y: 100,
-      color: h.color,
-      heroUid: h.uid,
-    }));
-
-    handleUpdateSession((s) => ({
-      ...s,
-      chapter: nextChapter,
-      round: 1,
-      status: 'in_progress',
-      board: {
-        ...s.board,
-        activeMap,
-        journey: {
-          tiles: journeyTiles,
-          tokens: activeMap === 'journey' ? freshHeroTokens : [],
-        },
-        battle: {
-          tiles: battleTiles,
-          tokens: activeMap === 'battle' ? freshHeroTokens : [],
-        },
-      },
-    }));
+    // Ask the player whether the next chapter is a Journey Map or a Battle Map!
+    setPendingChapterChoice({ chapter: nextChapter });
   };
 
   const handleChapterDefeatArchive = () => {
@@ -251,6 +275,58 @@ export function App() {
         <main className="flex-1 min-h-0 w-full overflow-hidden">
           <BoardSimulator session={activeSession} onUpdateSession={handleUpdateSession} />
         </main>
+      )}
+
+      {/* Chapter Start Modal: Choose Journey Map OR Battle Map (mutually exclusive per chapter!) */}
+      {pendingChapterChoice && activeSession && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md parchment-panel gold-border-glow rounded-2xl p-6 space-y-4 shadow-2xl">
+            <div className="space-y-1 text-center">
+              <div className="text-xs uppercase tracking-widest text-amber-400/90 font-semibold">
+                {activeSession.campaignName} • {lang === 'en' ? 'Chapter' : 'Chapitre'}{' '}
+                {pendingChapterChoice.chapter}/{TOTAL_CHAPTERS}
+              </div>
+              <h3 className="font-display text-xl font-bold text-amber-100">
+                {lang === 'en' ? 'Choose Chapter Board Type' : 'Type de plateau pour ce chapitre'}
+              </h3>
+              <p className="text-xs text-stone-300 leading-relaxed">
+                {lang === 'en'
+                  ? 'A chapter takes place either on a Journey Map or on a Battle Map.'
+                  : 'Un chapitre se joue soit en phase Voyage (tuiles hexagonales), soit en zone de Combat.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5">
+              <button
+                onClick={() => handleSelectChapterBoardType('journey')}
+                className="w-full p-4 rounded-xl bg-amber-950/60 hover:bg-amber-900/60 border border-amber-500/50 text-left transition cursor-pointer"
+              >
+                <div className="text-sm font-bold text-amber-100">
+                  🗺️ {lang === 'en' ? 'Journey Map (Exploration)' : 'Carte de Voyage (Exploration)'}
+                </div>
+                <div className="text-[11px] text-amber-200/75 mt-1">
+                  {lang === 'en'
+                    ? 'Hexagonal tiles (100–400), fog of war, exploration flags & interaction tokens.'
+                    : 'Tuiles hexagonales (100–400), brouillard d’exploration, drapeaux et pions d’interaction.'}
+                </div>
+              </button>
+
+              <button
+                onClick={() => handleSelectChapterBoardType('battle')}
+                className="w-full p-4 rounded-xl bg-red-950/60 hover:bg-red-900/60 border border-red-500/50 text-left transition cursor-pointer"
+              >
+                <div className="text-sm font-bold text-red-100">
+                  ⚔️ {lang === 'en' ? 'Battle Map (Tactical Combat)' : 'Zone de Combat (Affrontement)'}
+                </div>
+                <div className="text-[11px] text-red-200/75 mt-1">
+                  {lang === 'en'
+                    ? 'Battle boards (C1–C4) with 3D walls, rivers, tables, barrels, statues & terrain.'
+                    : 'Plateaux de combat (C1–C4) avec murs, rivières, tables, tonneaux, statues et terrains 3D.'}
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Chapter Finished Modal: Victory (Next Chapter) vs Defeat (Archive) */}
