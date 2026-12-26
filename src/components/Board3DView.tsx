@@ -789,11 +789,11 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   heroRim.name = 'heroRim';
   group.add(heroRim);
 
-  // Blinking golden outer selection ring when hero is actively selected
+  // Blinking emerald-green outer selection ring when hero is actively selected
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.54, 0.74, 36),
     new THREE.MeshBasicMaterial({
-      color: 0xf5b942,
+      color: 0x4ade80,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.0,
@@ -1458,13 +1458,14 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         const halo = hg.getObjectByName('heroHalo') as THREE.Mesh | undefined;
         if (halo) {
           const mat = halo.material as THREE.MeshBasicMaterial;
-          mat.color.setHex(isSel ? 0xf5b942 : 0x38e8ff);
+          mat.color.setHex(isSel ? 0x4ade80 : 0x38e8ff);
           mat.opacity = isSel ? 0.72 + Math.sin(elapsed * 5.2) * 0.22 : 0.56;
         }
         const rim = hg.getObjectByName('heroRim') as THREE.Mesh | undefined;
         if (rim) {
           const mat = rim.material as THREE.MeshStandardMaterial;
-          mat.emissive.setHex(isSel ? 0xf59e0b : 0x22d3ee);
+          mat.color.setHex(isSel ? 0x86efac : 0x7ef2ff);
+          mat.emissive.setHex(isSel ? 0x22c55e : 0x22d3ee);
           mat.emissiveIntensity = isSel ? 2.2 + Math.sin(elapsed * 5.2) * 0.9 : 1.5;
         }
         const crystal = hg.getObjectByName('staffCrystal');
