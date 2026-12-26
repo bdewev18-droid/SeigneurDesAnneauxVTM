@@ -26,7 +26,7 @@ export const CAMPAIGNS: CampaignDefinition[] = [
     requirement: 'Boîte de base',
     banner: './assets/campaigns/bones_of_arnor.webp',
     synopsis:
-      "D'anciens royaumes, maintenant en ruines, recouvraient jadis le Royaume d'Arnor. Halbarad, capitaine du guet du Nord, demande votre aide alors qu'une ombre envahit les frontières.",
+      "D'anciens royaumes, maintenant en ruines, recouvraient jadis le Royaume d'Arnor. Les Peuples Libres qui occupent encore ces terres sont éparpillés, démunis et peu nombreux. Au-delà de leurs frontières faiblement gardées, des ténèbres inconnues se rassemblent et seul un petit nombre de Rôdeurs isolés a conscience de cette menace.\n\nHalbarad, capitaine du guet du Nord, demande votre aide. Une ombre envahit les frontières, des forces se rassemblent hors d'atteinte des Rôdeurs et des rumeurs de défunts tourmentés se répandent à nouveau.",
   },
   {
     id: 'hunt_ember_crown',
@@ -35,7 +35,7 @@ export const CAMPAIGNS: CampaignDefinition[] = [
     requirement: 'Boîte de base (DLC)',
     banner: './assets/campaigns/hunt_ember_crown.webp',
     synopsis:
-      'Des Wargs en maraude envahissent les routes du Pays de Bree. Le Thain de la Comté est troublé par d’étranges visiteurs : il vous incombe de garder la Comté en sécurité.',
+      "Des Wargs en maraude, les plus audacieux et les plus intelligents qu'on ait vus depuis de nombreuses années, envahissent les routes du Pays de Bree. Le Thain de la Comté a tardé à réagir car, selon les rumeurs, quelque chose d'autre trouble ses pensées. Il garde farouchement le secret sur ce qui le préoccupe tant, d'étranges visiteurs lui ont rendu visite. Le Thain est si distrait qu'il vous incombe de garder la Comté en sécurité, alors que seuls les héros les plus courageux osent s'aventurer dans la nature sauvage en ces temps troublés...",
   },
   {
     id: 'shadowed_paths',
@@ -44,7 +44,7 @@ export const CAMPAIGNS: CampaignDefinition[] = [
     requirement: 'Extension Sombres Chemins',
     banner: './assets/campaigns/shadowed_paths.webp',
     synopsis:
-      'Les ténèbres grandissent au cœur de la Forêt Noire et dans les tréfonds des mines abandonnées de la Moria. Des araignées géantes terrorisent ceux qui s’égarent hors des chemins.',
+      "Les ténèbres grandissent au cœur de la Forêt Noire et dans les tréfonds des mines abandonnées de la Moria. Des araignées géantes et d'obscures menaces terrorisent ceux qui s'égarent hors des chemins ; les Elfes Sylvains s'arment pour la guerre. Votre compagnie de héros affrontera-t-elle les ténèbres pour découvrir quel terrible pouvoir se cache dans les coins les plus reculés du pays ?",
   },
   {
     id: 'haunting_dale',
@@ -53,7 +53,7 @@ export const CAMPAIGNS: CampaignDefinition[] = [
     requirement: 'Extension Sombres Chemins (DLC)',
     banner: './assets/campaigns/haunting_dale.webp',
     synopsis:
-      'La peur s’empare de la ville de Dale alors qu’une ombre mystérieuse parcourt ses rues pavées. Le roi Bain, fils de Bard, cherche des héros courageux pour découvrir la vérité.',
+      "La peur s'empare de la ville de Dale alors qu'une ombre mystérieuse parcourt ses rues pavées et la campagne voisine assoupie. De sinistres rumeurs se murmurent à la lueur des bougies : on a vu l'apparition, annonciatrice de danger et de mort, à plusieurs endroits à la fois ; elle traverse la pierre et le bois comme s'ils n'existaient pas. Alors que la panique s'accroît, le roi Bain, fils de Bard, cherche l'aide de toute personne assez courageuse pour découvrir la vérité et apaiser la ville.",
   },
   {
     id: 'spreading_war',
@@ -62,7 +62,7 @@ export const CAMPAIGNS: CampaignDefinition[] = [
     requirement: 'Extension Guerre Ouverte',
     banner: './assets/campaigns/spreading_war.webp',
     synopsis:
-      "Les royaumes du Rohan et du Gondor sont harcelés par des troupes de mercenaires. De la côte d'Umbar aux profondeurs de Fangorn, votre aide sera décisive pour la victoire.",
+      "Les puissants royaumes du Rohan et du Gondor se sont depuis longtemps alliés pour combattre les forces qui menacent les Peuples Libres. Mais des troupes de mercenaires harcèlent sans relâche les frontières. De la côte d'Umbar aux profondeurs mystérieuses de la Forêt de Fangorn, l'ennemi dispose d'innombrables opportunités pour frapper au cœur de cette alliance. Votre aide sera-t-elle décisive pour la victoire, ou les deux royaumes succomberont-ils en affrontant un ennemi qui se dérobe sans cesse ?",
   },
   {
     id: 'poison_promise',
@@ -71,7 +71,7 @@ export const CAMPAIGNS: CampaignDefinition[] = [
     requirement: 'Extension Guerre Ouverte (DLC)',
     banner: './assets/campaigns/poison_promise.webp',
     synopsis:
-      'Des rumeurs de conspiration se répandent dans les vastes plaines du Rohan, entre marais hantés à l’est et Dunlendings à l’ouest. Parviendrez-vous à déjouer les plans des traîtres ?',
+      "Le royaume du Rohan a été érigé sur un champ de bataille, et les séquelles de ces guerres ancestrales sont encore visibles en certains lieux : des non-morts errent inlassablement dans les marais à l'est et les cœurs des Dunlendings sont toujours pleins de ressentiment à l'ouest. À présent, des rumeurs de conspiration se répandent dans les vastes plaines du Rohan. Parviendrez-vous à découvrir qui sont les traîtres et à déjouer leurs plans, malgré les douloureuses blessures du passé ?",
   },
 ];
 

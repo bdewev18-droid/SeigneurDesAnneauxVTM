@@ -381,7 +381,7 @@ export const TILE_CATALOG: TileTemplate[] = [
     sideB: { label: 'Tuile 313B — Terres Désolées', biome: 'marsh', features: ['Marais', 'Ruines'] },
   },
 
-  // === PLATEAUX DE COMBAT (Base + Extensions) ===
+  // === PLATEAU DE COMBAT (2 faces officielles identiques sur les 2 plateaux physiques, duplicables) ===
   {
     code: 'C1',
     boardType: 'battle',
@@ -391,44 +391,8 @@ export const TILE_CATALOG: TileTemplate[] = [
       [0, 1], [1, 1], [2, 1], [3, 1],
       [0, 2], [1, 2], [2, 2], [3, 2],
     ],
-    sideA: { label: 'Plateau Combat 1A — Clairière', biome: 'battle_outdoor', features: ['Arène', 'Zone extérieure'] },
-    sideB: { label: 'Plateau Combat 1B — Taverne / Salle', biome: 'battle_indoor', features: ['Intérieur', 'Tables'] },
-  },
-  {
-    code: 'C2',
-    boardType: 'battle',
-    expansion: 'base',
-    cells: [
-      [0, 0], [1, 0], [2, 0], [3, 0],
-      [0, 1], [1, 1], [2, 1], [3, 1],
-      [0, 2], [1, 2], [2, 2], [3, 2],
-    ],
-    sideA: { label: 'Plateau Combat 2A — Ruines', biome: 'battle_outdoor', features: ['Colonnes', 'Gravats'] },
-    sideB: { label: 'Plateau Combat 2B — Crypte', biome: 'battle_indoor', features: ['Salles', 'Couloirs'] },
-  },
-  {
-    code: 'C3',
-    boardType: 'battle',
-    expansion: 'shadowed_paths',
-    cells: [
-      [0, 0], [1, 0], [2, 0], [3, 0],
-      [0, 1], [1, 1], [2, 1], [3, 1],
-      [0, 2], [1, 2], [2, 2], [3, 2],
-    ],
-    sideA: { label: 'Plateau Combat 3A — Mirkwood', biome: 'forest', features: ['Toiles', 'Racines'] },
-    sideB: { label: 'Plateau Combat 3B — Salle Naine', biome: 'cave', features: ['Piliers', 'Fosse'] },
-  },
-  {
-    code: 'C4',
-    boardType: 'battle',
-    expansion: 'spreading_war',
-    cells: [
-      [0, 0], [1, 0], [2, 0], [3, 0],
-      [0, 1], [1, 1], [2, 1], [3, 1],
-      [0, 2], [1, 2], [2, 2], [3, 2],
-    ],
-    sideA: { label: 'Plateau Combat 4A — Siège', biome: 'ruins', features: ['Remparts', 'Brèche'] },
-    sideB: { label: 'Plateau Combat 4B — Campement', biome: 'settlement', features: ['Chariots', 'Feux'] },
+    sideA: { label: 'Plateau Combat — Herbe (Recto)', biome: 'battle_outdoor', features: ['Extérieur', 'Duplicable'] },
+    sideB: { label: 'Plateau Combat — Pavés (Verso)', biome: 'battle_indoor', features: ['Intérieur', 'Duplicable'] },
   },
 ];
 

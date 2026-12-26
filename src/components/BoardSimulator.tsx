@@ -796,9 +796,11 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <span className="font-display font-bold text-sm text-amber-200">{tile.code}</span>
+                          <span className="font-display font-bold text-sm text-amber-200">
+                            {tile.boardType === 'battle' ? 'Plateau Combat' : tile.code}
+                          </span>
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-400">
-                            {tile.cells.length} cases
+                            {tile.boardType === 'battle' ? '2 faces · Duplicable' : `${tile.cells.length} cases`}
                           </span>
                         </div>
                         <span
@@ -825,11 +827,16 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                           className="px-2 py-1.5 rounded-lg bg-stone-800/90 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/50 text-left transition space-y-1 cursor-grab active:cursor-grabbing"
                         >
                           <div className="flex items-center justify-between text-[11px] font-bold text-amber-100">
-                            <span>Face A</span>
+                            <span>{tile.boardType === 'battle' ? 'Herbe (A)' : 'Face A'}</span>
                             {scanA && <span className="text-[9px] text-emerald-400">HD</span>}
                           </div>
                           {scanA ? (
-                            <img src={scanA} alt={keyA} loading="lazy" className="w-full h-12 object-contain pointer-events-none" />
+                            <img
+                              src={scanA}
+                              alt={keyA}
+                              loading="lazy"
+                              className={`w-full ${tile.boardType === 'battle' ? 'h-20' : 'h-12'} object-contain pointer-events-none`}
+                            />
                           ) : (
                             <div className="text-[10px] text-stone-400 truncate">{tile.sideA.label}</div>
                           )}
@@ -847,11 +854,16 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                           className="px-2 py-1.5 rounded-lg bg-stone-800/90 hover:bg-amber-600/25 border border-stone-700 hover:border-amber-500/50 text-left transition space-y-1 cursor-grab active:cursor-grabbing"
                         >
                           <div className="flex items-center justify-between text-[11px] font-bold text-amber-100">
-                            <span>Face B</span>
+                            <span>{tile.boardType === 'battle' ? 'Pavés (B)' : 'Face B'}</span>
                             {scanB && <span className="text-[9px] text-emerald-400">HD</span>}
                           </div>
                           {scanB ? (
-                            <img src={scanB} alt={keyB} loading="lazy" className="w-full h-12 object-contain pointer-events-none" />
+                            <img
+                              src={scanB}
+                              alt={keyB}
+                              loading="lazy"
+                              className={`w-full ${tile.boardType === 'battle' ? 'h-20' : 'h-12'} object-contain pointer-events-none`}
+                            />
                           ) : (
                             <div className="text-[10px] text-stone-400 truncate">{tile.sideB.label}</div>
                           )}

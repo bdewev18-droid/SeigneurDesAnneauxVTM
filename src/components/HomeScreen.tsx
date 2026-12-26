@@ -279,130 +279,210 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </section>
       </div>
 
-      {/* Create New Story Modal (6 Stories + Party Composition) */}
+      {/* Create New Game Modal (Official Story Spotlight + Large Hero Portraits, Mobile-Optimized) */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="parchment-panel rounded-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-xl font-bold text-amber-200">
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+          <div className="parchment-panel rounded-2xl max-w-5xl w-full max-h-[94vh] flex flex-col overflow-hidden border border-amber-500/35 shadow-2xl">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-amber-500/20 bg-stone-950/70 shrink-0">
+              <h3 className="font-display text-lg sm:text-xl font-bold text-amber-200">
                 {lang === 'en' ? 'Start a Game' : 'Lancer une partie'}
               </h3>
               <button
                 onClick={() => setShowCreateModal(false)}
-                className="text-stone-400 hover:text-white px-2 py-1"
+                className="text-stone-400 hover:text-white px-2.5 py-1 rounded-lg hover:bg-stone-800 cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            {/* 6 Official Stories Picker */}
-            <div className="space-y-2">
-              <label className="block text-xs text-stone-400 font-semibold">
-                {lang === 'en' ? 'Choose a Story' : 'Choisir une histoire'}
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {CAMPAIGNS.map((c) => {
-                  const selected = newCampaignId === c.id;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setNewCampaignId(c.id)}
-                      className={`rounded-xl overflow-hidden border text-left transition relative cursor-pointer ${
-                        selected
-                          ? 'border-amber-400 ring-2 ring-amber-400/40 bg-amber-950/30'
-                          : 'border-stone-800 hover:border-stone-600 bg-stone-900/70'
-                      }`}
-                    >
-                      <div className="h-16 relative overflow-hidden">
-                        <img src={c.banner} alt={c.name} className="w-full h-full object-cover" />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
-                        {selected && (
-                          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-amber-500 text-stone-950 flex items-center justify-center">
-                            <Check className="w-3.5 h-3.5" />
-                          </span>
-                        )}
-                      </div>
-                      <div className="p-2">
-                        <div className="font-display text-xs font-bold text-amber-100 leading-tight">
-                          {c.name}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="text-xs font-lore text-stone-300/90 bg-stone-950/60 border border-stone-800 rounded-xl px-3 py-2">
-                <strong className="text-amber-300 font-sans">{selectedCampaignDef.name} :</strong>{' '}
-                {selectedCampaignDef.synopsis}
-              </div>
-            </div>
-
-            {/* Party Composition (Heroes) */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-xs text-stone-400 flex items-center gap-1.5 font-semibold">
-                  <Users className="w-3.5 h-3.5 text-amber-400" />
-                  {lang === 'en'
-                    ? `Hero Party (${selectedHeroes.length}/5)`
-                    : `Composition de la troupe (${selectedHeroes.length}/5)`}
+            {/* Scrollable Body */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+              {/* 6 Official Stories Picker + Official Spotlight Card */}
+              <div className="space-y-3">
+                <label className="block text-xs uppercase tracking-wider text-amber-300/80 font-semibold">
+                  {lang === 'en' ? '1. Choose a Story' : '1. Choisir une histoire'}
                 </label>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                  {CAMPAIGNS.map((c) => {
+                    const selected = newCampaignId === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setNewCampaignId(c.id)}
+                        className={`rounded-xl overflow-hidden border text-left transition relative cursor-pointer ${
+                          selected
+                            ? 'border-amber-400 ring-2 ring-amber-400/50 bg-amber-950/40'
+                            : 'border-stone-800 hover:border-stone-600 bg-stone-900/70'
+                        }`}
+                      >
+                        <div className="h-12 sm:h-14 relative overflow-hidden">
+                          <img src={c.banner} alt={c.name} className="w-full h-full object-cover" />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
+                          {selected && (
+                            <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-amber-400 text-stone-950 flex items-center justify-center">
+                              <Check className="w-3 h-3" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="px-2 py-1.5">
+                          <div className="font-display text-[11px] font-bold text-amber-100 leading-tight line-clamp-2">
+                            {c.name}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Official-style Story Spotlight: Full French Text on Left + Large Artwork on Right */}
+                <div className="rounded-2xl overflow-hidden border border-amber-500/35 bg-[#0b0d0b] grid grid-cols-1 md:grid-cols-12 shadow-xl">
+                  <div className="md:col-span-5 p-4 sm:p-5 bg-gradient-to-b from-stone-950/95 to-black/95 border-b md:border-b-0 md:border-r border-amber-500/25 flex flex-col justify-center">
+                    <h4 className="font-display text-lg sm:text-xl font-bold text-amber-200 text-center">
+                      {selectedCampaignDef.name}
+                    </h4>
+                    <div className="w-2/3 mx-auto h-px bg-gradient-to-r from-transparent via-amber-400/60 to-transparent my-2.5" />
+                    <p className="text-xs sm:text-[13px] font-lore text-stone-200/95 leading-relaxed whitespace-pre-line">
+                      {selectedCampaignDef.synopsis}
+                    </p>
+                  </div>
+                  <div className="md:col-span-7 relative min-h-[190px] sm:min-h-[250px] bg-stone-950">
+                    <img
+                      src={selectedCampaignDef.banner}
+                      alt={selectedCampaignDef.name}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-r from-black/45 via-transparent to-transparent pointer-events-none hidden md:block" />
+                    <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/75 border border-amber-500/35 text-[11px] text-amber-200 font-semibold backdrop-blur-sm">
+                      {selectedCampaignDef.requirement}
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
-                {HERO_CATALOG.map((hero) => {
-                  const active = selectedHeroes.includes(hero.id);
-                  const exp = EXPANSIONS[hero.expansion];
+
+              {/* 2. Party Composition — Large Official Vertical Hero Cards */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs uppercase tracking-wider text-amber-300/80 flex items-center gap-1.5 font-semibold">
+                    <Users className="w-4 h-4 text-amber-400" />
+                    {lang === 'en'
+                      ? `2. Choose your Hero Party (${selectedHeroes.length}/5)`
+                      : `2. Composition de la troupe (${selectedHeroes.length}/5)`}
+                  </label>
+                  <span className="text-[11px] text-stone-400">
+                    {lang === 'en' ? 'Tap a hero to add or remove' : 'Cliquez sur un héros pour l’ajouter ou le retirer'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3">
+                  {HERO_CATALOG.map((hero) => {
+                    const active = selectedHeroes.includes(hero.id);
+                    const heroDisplayName = lang === 'en' ? hero.nameEn || hero.name : hero.name;
+                    return (
+                      <button
+                        key={hero.id}
+                        type="button"
+                        onClick={() => toggleHeroSelection(hero.id)}
+                        className={`group rounded-xl overflow-hidden border-2 text-left transition-all relative flex flex-col cursor-pointer ${
+                          active
+                            ? 'border-amber-400 ring-2 ring-amber-400/50 shadow-[0_0_22px_rgba(245,158,11,0.45)] scale-[1.01] bg-stone-900'
+                            : 'border-stone-700/80 hover:border-amber-500/50 bg-stone-950/90 opacity-90 hover:opacity-100'
+                        }`}
+                      >
+                        {/* Official-style top nameplate */}
+                        <div
+                          className={`px-2 py-1.5 text-center border-b transition ${
+                            active
+                              ? 'bg-gradient-to-b from-amber-950/90 to-stone-900 border-amber-400/60'
+                              : 'bg-stone-900/95 border-stone-700/70'
+                          }`}
+                        >
+                          <div className="font-display text-xs sm:text-sm font-bold text-amber-100 truncate">
+                            {heroDisplayName}
+                          </div>
+                        </div>
+
+                        {/* Large Vertical Portrait */}
+                        <div className="relative w-full aspect-[3/4] bg-stone-950 overflow-hidden">
+                          {hero.portrait ? (
+                            <img
+                              src={hero.portrait}
+                              alt={heroDisplayName}
+                              loading="lazy"
+                              className="w-full h-full object-cover object-top group-hover:scale-105 transition duration-300"
+                            />
+                          ) : (
+                            <div
+                              className="w-full h-full flex items-center justify-center text-3xl font-display font-bold text-white/80"
+                              style={{ backgroundColor: hero.color }}
+                            >
+                              {heroDisplayName.slice(0, 2)}
+                            </div>
+                          )}
+                          <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/80 to-transparent pointer-events-none" />
+                          {active && (
+                            <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-amber-400 text-stone-950 flex items-center justify-center shadow-lg">
+                              <Check className="w-4 h-4 stroke-[3]" />
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Sticky Bottom Bar: 5 Official Party Slots + Action Buttons */}
+            <div className="px-4 sm:px-6 py-3 border-t border-amber-500/25 bg-stone-950/95 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
+              {/* 5 Party Slots (matching official game bottom bar) */}
+              <div className="flex items-center gap-2">
+                {Array.from({ length: 5 }).map((_, idx) => {
+                  const hId = selectedHeroes[idx];
+                  const heroObj = hId ? HERO_CATALOG.find((h) => h.id === hId) : null;
                   return (
                     <button
-                      key={hero.id}
+                      key={idx}
                       type="button"
-                      onClick={() => toggleHeroSelection(hero.id)}
-                      className={`p-2 rounded-xl border text-left transition flex items-center justify-between gap-2 cursor-pointer ${
-                        active
-                          ? 'bg-amber-600/20 border-amber-400/60 text-amber-100'
-                          : 'bg-stone-900/70 border-stone-800 text-stone-300 hover:border-stone-600'
+                      disabled={!heroObj}
+                      onClick={() => heroObj && toggleHeroSelection(heroObj.id)}
+                      title={heroObj ? `Retirer ${heroObj.name}` : 'Emplacement libre'}
+                      className={`w-11 h-11 sm:w-12 sm:h-12 rounded-lg border-2 overflow-hidden transition flex items-center justify-center ${
+                        heroObj
+                          ? 'border-amber-400/80 bg-stone-900 hover:border-red-400 cursor-pointer shadow-md'
+                          : 'border-stone-700/70 bg-stone-900/60 cursor-default'
                       }`}
                     >
-                      <div className="min-w-0 flex items-center gap-2">
-                        {hero.portrait ? (
-                          <img
-                            src={hero.portrait}
-                            alt={hero.name}
-                            className="w-8 h-8 rounded-full object-cover object-top border border-amber-400/50 shrink-0"
-                          />
-                        ) : (
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: hero.color }}
-                          />
-                        )}
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold truncate">
-                            {lang === 'en' ? hero.nameEn || hero.name : hero.name}
-                          </div>
-                          <div className="text-[10px] text-stone-400 truncate">{exp.short}</div>
-                        </div>
-                      </div>
-                      {active && <Check className="w-4 h-4 text-amber-300 shrink-0" />}
+                      {heroObj?.portrait ? (
+                        <img
+                          src={heroObj.portrait}
+                          alt={heroObj.name}
+                          className="w-full h-full object-cover object-top"
+                        />
+                      ) : heroObj ? (
+                        <span className="text-xs font-bold text-amber-200">{heroObj.name.slice(0, 2)}</span>
+                      ) : null}
                     </button>
                   );
                 })}
               </div>
-            </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-stone-800">
-              <button
-                onClick={() => setShowCreateModal(false)}
-                className="px-4 py-2 rounded-lg border border-stone-700 text-stone-300 hover:bg-stone-800 text-xs"
-              >
-                {lang === 'en' ? 'Cancel' : 'Annuler'}
-              </button>
-              <button
-                onClick={handleConfirmCreate}
-                className="px-5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-stone-950 font-semibold text-xs transition cursor-pointer"
-              >
-                {lang === 'en' ? 'Launch Board' : 'Ouvrir le plateau'}
-              </button>
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <button
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-stone-700 text-stone-300 hover:bg-stone-800 text-xs sm:text-sm font-medium cursor-pointer"
+                >
+                  {lang === 'en' ? 'Cancel' : 'Annuler'}
+                </button>
+                <button
+                  onClick={handleConfirmCreate}
+                  className="flex-1 sm:flex-initial px-6 py-2.5 rounded-xl bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-display font-extrabold text-xs sm:text-sm tracking-wide shadow-lg transition cursor-pointer"
+                >
+                  {lang === 'en' ? 'Launch Board' : 'Ouvrir le plateau'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
