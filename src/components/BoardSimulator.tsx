@@ -99,6 +99,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const [isDropHover, setIsDropHover] = useState(false);
   const [activeSnapSeam, setActiveSnapSeam] = useState<{ x: number; y: number; angleDeg: number } | null>(null);
   const [is3D, setIs3D] = useState(true);
+  const [lock2D, setLock2D] = useState(false);
   const [historyStack, setHistoryStack] = useState<BoardState[]>([]);
   const [pendingPlacementUids, setPendingPlacementUids] = useState<string[]>([]);
   const [returnTo3DAfterPlacement, setReturnTo3DAfterPlacement] = useState(false);
@@ -217,7 +218,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
   const confirmTilePlacement = () => {
     setPendingPlacementUids([]);
-    if (returnTo3DAfterPlacement) {
+    if (returnTo3DAfterPlacement && !lock2D) {
       setIs3D(true);
       setReturnTo3DAfterPlacement(false);
     }
@@ -225,6 +226,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
   /** Automatically switch to top-down 2D view centered on (worldX, worldY) for accurate placement/rotation */
   const enter2DPlacementMode = (worldX: number, worldY: number, itemUid: string) => {
+    if (lock2D) return;
     if (is3D) {
       setReturnTo3DAfterPlacement(true);
       setIs3D(false);
@@ -1269,20 +1271,44 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 </>
               )}
             </div>
-            {/* Switch 2D Flat <-> 3D Living Diorama */}
+            {/* Switch 2D Flat <-> 2D Locked <-> 3D Living Diorama */}
             <div className="flex items-center bg-stone-950/90 border border-amber-500/35 rounded-xl p-0.5 sm:p-1 shadow-lg shrink-0">
               <button
-                onClick={() => setIs3D(false)}
+                onClick={() => {
+                  setLock2D(false);
+                  setIs3D(false);
+                }}
                 className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer ${
-                  !is3D
+                  !is3D && !lock2D
                     ? 'bg-amber-600/35 text-amber-100 border border-amber-400/50'
                     : 'text-stone-400 hover:text-stone-200'
                 }`}
+                title="Vue 2D du dessus"
               >
                 2D
               </button>
               <button
-                onClick={() => setIs3D(true)}
+                onClick={() => {
+                  setLock2D(true);
+                  setIs3D(false);
+                  setReturnTo3DAfterPlacement(false);
+                  setPendingPlacementUids([]);
+                }}
+                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer ${
+                  !is3D && lock2D
+                    ? 'bg-sky-600/40 text-sky-100 border border-sky-400/60'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
+                title="Verrouiller la vue 2D (ne jamais basculer automatiquement en 3D)"
+              >
+                <Lock className="w-3 h-3" />
+                <span>2D</span>
+              </button>
+              <button
+                onClick={() => {
+                  setLock2D(false);
+                  setIs3D(true);
+                }}
                 className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer ${
                   is3D
                     ? 'bg-emerald-600/35 text-emerald-100 border border-emerald-400/50'

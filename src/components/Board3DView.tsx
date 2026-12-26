@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Footprints, Sparkles, RotateCcw, RotateCw, X, Trees, Eye } from 'lucide-react';
+import { Footprints, RotateCcw, RotateCw, X } from 'lucide-react';
 import { BoardLayerState, PlacedTile, PlacedToken } from '../types/game';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
 import { TILES_3D_MANIFEST, SceneryProp } from '../data/tiles3dManifest';
@@ -1086,14 +1086,12 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
   onMoveToken,
   onRequestExploreTile,
   onDropBoardItem,
-  onLoadDemoScene,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [movingHeroUid, setMovingHeroUid] = useState<string | null>(null);
   const [walkingStatus, setWalkingStatus] = useState<string | null>(null);
   const [isDropHover, setIsDropHover] = useState(false);
-  const [showDioramaProps, setShowDioramaProps] = useState(true);
-  const [isCloseCamera, setIsCloseCamera] = useState(false);
+  const showDioramaProps = true;
 
   const movingHeroRef = useRef<string | null>(null);
   movingHeroRef.current = movingHeroUid;
@@ -1404,20 +1402,24 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     );
     scene.add(motePoints);
 
+    // Elevate heroes cleanly above displaced battle boards (C1A/C1B) so bases & glowing rings are crystal clear
+    const isBattleBoard = layer.tiles.some((t) => t.code.toUpperCase().startsWith('C'));
+    const heroBaseY = isBattleBoard ? 0.42 : 0.24;
+
     // Build 3D Tokens & Heroes
     for (const tok of layer.tokens) {
       const tx = tok.x * SCALE;
       const tz = tok.y * SCALE;
       if (tok.category === 'hero') {
         const hero3D = createHeroMiniature3D(tok);
-        hero3D.position.set(tx, 0.14, tz);
+        hero3D.position.set(tx, heroBaseY, tz);
         hero3D.userData.heroUid = tok.uid;
         hero3D.userData.heroLabel = tok.label;
         scene.add(hero3D);
         heroGroups.set(tok.uid, hero3D);
       } else {
         const other3D = createDetailedToken3D(tok, tok.uid === selectedTokenUid, animatedElements);
-        other3D.position.set(tx, 0.14, tz);
+        other3D.position.set(tx, isBattleBoard ? 0.34 : 0.16, tz);
         scene.add(other3D);
         clickableOtherTokens.push(other3D);
       }
@@ -1446,7 +1448,11 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       statusMsg: string
     ) => {
       const start = heroGroup.position.clone();
-      const waypoints = computeTileWalkPath(start, end, layer.tiles, targetTileUid);
+      start.y = heroBaseY;
+      const leveledEnd = new THREE.Vector3(end.x, heroBaseY, end.z);
+      const waypoints = computeTileWalkPath(start, leveledEnd, layer.tiles, targetTileUid).map(
+        (p) => new THREE.Vector3(p.x, heroBaseY, p.z)
+      );
       const cumLens: number[] = [0];
       let totalLen = 0;
       for (let i = 1; i < waypoints.length; i++) {
@@ -1821,7 +1827,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     const dist = 18.5;
     cameraRef.current.position.set(t.x - dist * 0.24, dist * 0.72, t.z + dist * 0.65);
     controlsRef.current.update();
-    setIsCloseCamera(false);
   };
 
   const handleOrbitStep = (angleDeg: number) => {
@@ -1830,19 +1835,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     const offset = cameraRef.current.position.clone().sub(t);
     offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), (angleDeg * Math.PI) / 180);
     cameraRef.current.position.copy(t).add(offset);
-    controlsRef.current.update();
-  };
-
-  const handleToggleCameraDistance = () => {
-    if (!cameraRef.current || !controlsRef.current) return;
-    const t = controlsRef.current.target;
-    if (isCloseCamera) {
-      cameraRef.current.position.set(t.x + 4.2, 10.5, t.z + 11.5);
-      setIsCloseCamera(false);
-    } else {
-      cameraRef.current.position.set(t.x + 1.6, 3.6, t.z + 4.4);
-      setIsCloseCamera(true);
-    }
     controlsRef.current.update();
   };
 
@@ -1884,36 +1876,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           </div>
         )}
         <div className="flex items-center gap-1 sm:gap-1.5">
-          <button
-            onClick={() => setShowDioramaProps((v) => !v)}
-            className={`flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1.5 rounded-xl border text-xs font-semibold shadow-lg transition cursor-pointer ${
-              showDioramaProps
-                ? 'bg-emerald-950/90 border-emerald-500/50 text-emerald-100'
-                : 'bg-stone-950/90 border-stone-700 text-stone-400 hover:text-stone-200'
-            }`}
-            title="Afficher ou masquer les arbres et rochers 3D"
-          >
-            <Trees className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden sm:inline">Décors 3D</span>
-          </button>
-          <button
-            onClick={handleToggleCameraDistance}
-            className="flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1.5 rounded-xl bg-stone-950/90 hover:bg-stone-800 border border-amber-500/35 text-stone-100 text-xs font-semibold shadow-lg transition cursor-pointer"
-            title="Alterner entre vue immersion proche et vue table globale"
-          >
-            <Eye className="w-3.5 h-3.5 text-amber-300" />
-            <span className="hidden sm:inline">{isCloseCamera ? 'Vue Table' : 'Vue Proche'}</span>
-          </button>
-          {onLoadDemoScene && (
-            <button
-              onClick={onLoadDemoScene}
-              className="flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1.5 rounded-xl bg-stone-950/90 hover:bg-amber-950/60 border border-amber-500/40 text-amber-100 text-xs font-semibold shadow-lg transition cursor-pointer"
-              title="Charger la scène démo 3D"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden sm:inline">Scène démo 3D</span>
-            </button>
-          )}
           <button
             onClick={() => handleOrbitStep(-45)}
             className="p-2 rounded-xl bg-stone-950/90 hover:bg-stone-800 border border-amber-500/30 text-stone-200 shadow-lg transition cursor-pointer"
