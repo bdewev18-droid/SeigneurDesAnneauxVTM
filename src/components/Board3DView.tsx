@@ -19,8 +19,8 @@ interface Board3DViewProps {
   selectedTokenUid: string | null;
   onSelectTile: (tileUid: string | null) => void;
   onSelectToken: (tokenUid: string | null) => void;
-  onMoveToken: (tokenUid: string, x: number, y: number) => void;
-  onRequestExploreTile: (tileUid: string, heroName: string) => void;
+  onMoveToken: (tokenUid: string, x: number, y: number, exploreTileUid?: string) => void;
+  onRequestExploreTile?: (tileUid: string, heroName: string) => void;
   onDropBoardItem: (worldPos: { x: number; y: number }, rawJson: string) => void;
   onLoadDemoScene?: () => void;
 }
@@ -1307,7 +1307,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
             // Even without a hero selected, clicking the flag prompts to explore or selects the tile
             callbacksRef.current.onSelectTile(fTileUid);
             callbacksRef.current.onSelectToken(null);
-            callbacksRef.current.onRequestExploreTile(fTileUid, 'La troupe');
+            callbacksRef.current.onRequestExploreTile?.(fTileUid, 'La troupe');
           }
           return;
         }
@@ -1479,15 +1479,21 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           const finished = activeWalk;
           activeWalk = null;
           setWalkingStatus(null);
-          callbacksRef.current.onMoveToken(finished.uid, finished.target2D.x, finished.target2D.y);
 
-          // If hero arrived on an unexplored (fogged) tile -> trigger Exploration Flag confirmation popin!
+          // Atomically move hero AND discover destination tile if fogged (prevents stale-state snap-back!)
+          let exploreTileUid: string | undefined;
           if (finished.targetTileUid) {
             const destTile = tileByUid.get(finished.targetTileUid);
             if (destTile && destTile.explored === false) {
-              callbacksRef.current.onRequestExploreTile(destTile.uid, finished.heroLabel);
+              exploreTileUid = destTile.uid;
             }
           }
+          callbacksRef.current.onMoveToken(
+            finished.uid,
+            finished.target2D.x,
+            finished.target2D.y,
+            exploreTileUid
+          );
         }
       }
 

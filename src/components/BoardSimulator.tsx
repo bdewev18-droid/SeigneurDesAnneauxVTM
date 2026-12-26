@@ -1400,11 +1400,20 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 setSelectedTokenUid(id);
                 if (id) setSelectedTileUid(null);
               }}
-              onMoveToken={(tokenUid, x, y) =>
-                updateToken(tokenUid, (t) => ({ ...t, x, y }))
+              onMoveToken={(tokenUid, x, y, exploreTileUid) =>
+                updateActiveLayer((layer) => ({
+                  ...layer,
+                  tokens: layer.tokens.map((t) =>
+                    t.uid === tokenUid ? { ...t, x, y } : t
+                  ),
+                  tiles: exploreTileUid
+                    ? layer.tiles.map((t) =>
+                        t.uid === exploreTileUid ? { ...t, explored: true } : t
+                      )
+                    : layer.tiles,
+                }))
               }
               onRequestExploreTile={(tileUid) => {
-                // Instant discovery without blocking popin (can always be undone via Back / Ctrl+Z!)
                 updateActiveLayer((layer) => ({
                   ...layer,
                   tiles: layer.tiles.map((t) =>
