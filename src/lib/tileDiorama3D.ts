@@ -619,3 +619,210 @@ export function createRichDioramaForTile(
 
   return group;
 }
+
+const PASSAGE_GLOW_MAT = new THREE.MeshStandardMaterial({
+  color: 0xffdf7a,
+  emissive: new THREE.Color(0xf59e0b),
+  emissiveIntensity: 1.5,
+  roughness: 0.3,
+});
+
+/**
+ * Highlights every open passage edge (white border + arrow △) on special black-border subterranean tiles
+ * with a crisp glowing golden threshold bar & directional arrow chevron so valid entrances are unmistakable.
+ */
+export function createPassageHighlights3D(
+  asset: BuiltinTileAsset,
+  openEdges: number[]
+): THREE.Group | null {
+  if (!asset.edges || openEdges.length === 0) return null;
+  const group = new THREE.Group();
+
+  // Triangular arrow chevron geometry (pointing along +X in local space)
+  const arrowShape = new THREE.Shape();
+  arrowShape.moveTo(0.22, 0);
+  arrowShape.lineTo(-0.12, 0.16);
+  arrowShape.lineTo(-0.04, 0);
+  arrowShape.lineTo(-0.12, -0.16);
+  arrowShape.closePath();
+  const arrowGeo = new THREE.ExtrudeGeometry(arrowShape, { depth: 0.04, bevelEnabled: false });
+  arrowGeo.rotateX(-Math.PI / 2);
+
+  for (const idx of openEdges) {
+    const edge = asset.edges[idx];
+    if (!edge) continue;
+    const [mx, my, nIdx] = edge;
+    const rad = ((NORMALS_DEG[nIdx] ?? 0) * Math.PI) / 180;
+    const nx = Math.cos(rad);
+    const nz = Math.sin(rad);
+
+    const ex = mx * WORLD_TILE_SCALE * SCALE;
+    const ez = my * WORLD_TILE_SCALE * SCALE;
+
+    // Glowing threshold bar right on the passage edge
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.78), PASSAGE_GLOW_MAT);
+    bar.position.set(ex - nx * 0.04, 0.17, ez - nz * 0.04);
+    bar.rotation.y = -rad;
+    group.add(bar);
+
+    // Glowing outward-pointing chevron right inside the edge
+    const arrow = new THREE.Mesh(arrowGeo, PASSAGE_GLOW_MAT);
+    arrow.position.set(ex - nx * 0.28, 0.19, ez - nz * 0.28);
+    arrow.rotation.y = -rad;
+    group.add(arrow);
+  }
+
+  return group;
+}
+
+let cachedDarknessTexture: THREE.CanvasTexture | null = null;
+function getDarknessEmblemTexture(): THREE.CanvasTexture {
+  if (cachedDarknessTexture) return cachedDarknessTexture;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size * 0.44;
+
+  // Hexagonal dark-violet emblem with glowing silver-violet border
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i - Math.PI / 2;
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  const grad = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+  grad.addColorStop(0, '#3b1d5e');
+  grad.addColorStop(0.7, '#181024');
+  grad.addColorStop(1, '#09060f');
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = '#c4b5fd';
+  ctx.stroke();
+
+  // Official-style hooded wraith / Darkness silhouette inside the hexagon
+  ctx.fillStyle = '#e9d5ff';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r * 0.56);
+  ctx.quadraticCurveTo(cx + r * 0.44, cy - r * 0.1, cx + r * 0.36, cy + r * 0.52);
+  ctx.lineTo(cx, cy + r * 0.34);
+  ctx.lineTo(cx - r * 0.36, cy + r * 0.52);
+  ctx.quadraticCurveTo(cx - r * 0.44, cy - r * 0.1, cx, cy - r * 0.56);
+  ctx.closePath();
+  ctx.fill();
+
+  // Dark inner hood void + glowing violet eyes
+  ctx.fillStyle = '#120a1e';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - r * 0.06, r * 0.19, r * 0.28, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#c084fc';
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.08, cy - r * 0.06, r * 0.045, 0, Math.PI * 2);
+  ctx.arc(cx + r * 0.08, cy - r * 0.06, r * 0.045, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedDarknessTexture = tex;
+  return tex;
+}
+
+/**
+ * Adds a mysterious Darkness (Ténèbres) atmosphere over a tile:
+ * - Drifting dark-violet shadow mist & moody violet glow
+ * - Prominent 3D Hexagonal Darkness Emblem mounted right on the outer edge of the tile!
+ */
+export function createDarknessEffect3D(
+  asset: BuiltinTileAsset,
+  planeW: number,
+  planeH: number,
+  animated: DioramaAnimatedItem[]
+): THREE.Group {
+  const group = new THREE.Group();
+
+  // 1) Creeping dark-violet shadow shroud over the tile
+  const shroudMat = new THREE.MeshBasicMaterial({
+    color: 0x3b1764,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const shroud = new THREE.Mesh(
+    new THREE.CylinderGeometry(Math.min(planeW, planeH) * 0.34, Math.min(planeW, planeH) * 0.44, 0.24, 18, 1, true),
+    shroudMat
+  );
+  shroud.position.y = 0.28;
+  group.add(shroud);
+  animated.push({ obj: shroud, kind: 'mist', phase: 1.7, baseY: 0.28 });
+
+  // Subtle dark-violet atmospheric point light
+  const darkLight = new THREE.PointLight(0x8b5cf6, 1.5, 5.2);
+  darkLight.position.set(0, 0.85, 0);
+  group.add(darkLight);
+
+  // 2) Prominent 3D Darkness Emblem Medallion mounted on the outer edge of the tile
+  let anchorX = 0;
+  let anchorZ = -planeH * 0.42;
+  let anchorAngle = 0;
+  if (asset.edges && asset.edges.length > 0) {
+    // Pick a clean outer edge near the top/front of the tile
+    const edge = asset.edges[0];
+    const [mx, my, nIdx] = edge;
+    const rad = ((NORMALS_DEG[nIdx] ?? 0) * Math.PI) / 180;
+    anchorX = mx * WORLD_TILE_SCALE * SCALE - Math.cos(rad) * 0.14;
+    anchorZ = my * WORLD_TILE_SCALE * SCALE - Math.sin(rad) * 0.14;
+    anchorAngle = -rad + Math.PI / 2;
+  }
+
+  const badgeGroup = new THREE.Group();
+  badgeGroup.position.set(anchorX, 0.16, anchorZ);
+  badgeGroup.rotation.y = anchorAngle;
+
+  // Metallic dark-violet mounting post on the tile edge
+  const post = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.045, 0.72, 8),
+    new THREE.MeshStandardMaterial({ color: 0x2e1065, metalness: 0.65, roughness: 0.3 })
+  );
+  post.position.y = 0.36;
+  badgeGroup.add(post);
+
+  // Double-sided hexagonal Darkness emblem floating at the top of the edge post
+  const emblemTex = getDarknessEmblemTexture();
+  const emblemGeo = new THREE.CircleGeometry(0.36, 6);
+  const emblemMat = new THREE.MeshBasicMaterial({
+    map: emblemTex,
+    transparent: true,
+    side: THREE.DoubleSide,
+  });
+  const emblem = new THREE.Mesh(emblemGeo, emblemMat);
+  emblem.position.y = 0.82;
+  badgeGroup.add(emblem);
+
+  // Glowing violet halo ring around the Darkness medallion
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(0.35, 0.41, 6),
+    new THREE.MeshBasicMaterial({
+      color: 0xa855f7,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+    })
+  );
+  halo.position.y = 0.82;
+  badgeGroup.add(halo);
+
+  group.add(badgeGroup);
+  return group;
+}

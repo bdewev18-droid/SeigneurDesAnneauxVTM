@@ -6,6 +6,7 @@ import { RotateCcw, RotateCw } from 'lucide-react';
 import { BoardLayerState, PlacedTile, PlacedToken } from '../types/game';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
 import { TILES_3D_MANIFEST, SceneryProp } from '../data/tiles3dManifest';
+import { SPECIAL_TILES_MANIFEST } from '../data/specialTilesManifest';
 import { CELL_SIZE, WORLD_TILE_SCALE, getTileWorldEdges } from '../lib/hexSnap';
 import {
   AnimatedElementRef,
@@ -14,6 +15,8 @@ import {
 } from '../lib/battleElements3D';
 import {
   DioramaAnimatedItem,
+  createDarknessEffect3D,
+  createPassageHighlights3D,
   createRichDioramaForTile,
   createTileHexPlinth3D,
 } from '../lib/tileDiorama3D';
@@ -991,8 +994,15 @@ function computeTileWalkPath(
       let bestEdgeDist = 72; // 2D world px tolerance for touching edges
 
       if (ni.edges.length > 0 && nj.edges.length > 0) {
-        for (const e1 of ni.edges) {
-          for (const e2 of nj.edges) {
+        const specI = SPECIAL_TILES_MANIFEST[`${ni.tile.code}${ni.tile.side}`.toUpperCase()];
+        const specJ = SPECIAL_TILES_MANIFEST[`${nj.tile.code}${nj.tile.side}`.toUpperCase()];
+        for (let ei = 0; ei < ni.edges.length; ei++) {
+          // On special dark-border tiles, only arrow-marked openEdges allow passage!
+          if (specI?.isDarkBorder && !specI.openEdges.includes(ei)) continue;
+          const e1 = ni.edges[ei];
+          for (let ej = 0; ej < nj.edges.length; ej++) {
+            if (specJ?.isDarkBorder && !specJ.openEdges.includes(ej)) continue;
+            const e2 = nj.edges[ej];
             const d2d = Math.hypot(e1.wx - e2.wx, e1.wy - e2.wy);
             if (d2d < bestEdgeDist) {
               bestEdgeDist = d2d;
@@ -1006,8 +1016,8 @@ function computeTileWalkPath(
         }
       }
 
-      // Fallback for custom tiles without edge metadata
-      if (!bestSeam) {
+      // Fallback ONLY for custom tiles without edge metadata (so dark-border walls are strictly respected!)
+      if (!bestSeam && (ni.edges.length === 0 || nj.edges.length === 0)) {
         const centerDist = ni.center.distanceTo(nj.center);
         if (centerDist <= (ni.radius + nj.radius) * 0.98) {
           bestSeam = ni.center.clone().add(nj.center).multiplyScalar(0.5);
@@ -1247,9 +1257,11 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       const key = `${tile.code}${tile.side}`.toUpperCase();
       const asset = BUILTIN_TILE_ASSETS[key];
       const info3D = TILES_3D_MANIFEST[key];
+      const specialInfo = SPECIAL_TILES_MANIFEST[key];
       const planeW = w * SCALE;
       const planeH = h * SCALE;
       const isFog = tile.explored === false;
+      const isDarkness = tile.darkness ?? specialInfo?.defaultDarkness ?? false;
       const isSelectedTile = tile.uid === selectedTileUid;
 
       if (asset) {
@@ -1276,9 +1288,17 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
             alphaTest: 0.38,
             roughness: 0.86,
             metalness: 0.05,
-            color: isFog ? new THREE.Color(0x3a434d) : new THREE.Color(0xffffff),
-            emissive: isSelectedTile ? new THREE.Color(0x523708) : new THREE.Color(0x000000),
-            emissiveIntensity: isSelectedTile ? 0.5 : 0,
+            color: isFog
+              ? new THREE.Color(0x3a434d)
+              : isDarkness
+              ? new THREE.Color(0x887fb0)
+              : new THREE.Color(0xffffff),
+            emissive: isSelectedTile
+              ? new THREE.Color(0x523708)
+              : isDarkness && !isFog
+              ? new THREE.Color(0x1f0f38)
+              : new THREE.Color(0x000000),
+            emissiveIntensity: isSelectedTile ? 0.5 : isDarkness && !isFog ? 0.35 : 0,
           });
           const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
           terrainMesh.rotation.x = -Math.PI / 2;
@@ -1320,15 +1340,35 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
             );
             if (richDiorama) tileGroup.add(richDiorama);
           }
+
+          // Highlight open passage arrows on special dark-border tiles (always visible once explored!)
+          if (specialInfo?.isDarkBorder && !isFog) {
+            const passages3D = createPassageHighlights3D(asset, specialInfo.openEdges);
+            if (passages3D) tileGroup.add(passages3D);
+          }
+
+          // Darkness (Ténèbres) moody violet atmosphere + edge-mounted official Darkness emblem!
+          if (isDarkness && !isFog) {
+            const darkness3D = createDarknessEffect3D(asset, planeW, planeH, dioramaAnimated);
+            tileGroup.add(darkness3D);
+          }
         } else {
           const topMat = new THREE.MeshStandardMaterial({
             map: tex,
             transparent: true,
             alphaTest: 0.35,
             roughness: 0.86,
-            color: isFog ? new THREE.Color(0x3a434d) : new THREE.Color(0xffffff),
-            emissive: isSelectedTile ? new THREE.Color(0x523708) : new THREE.Color(0x000000),
-            emissiveIntensity: isSelectedTile ? 0.5 : 0,
+            color: isFog
+              ? new THREE.Color(0x3a434d)
+              : isDarkness
+              ? new THREE.Color(0x887fb0)
+              : new THREE.Color(0xffffff),
+            emissive: isSelectedTile
+              ? new THREE.Color(0x523708)
+              : isDarkness && !isFog
+              ? new THREE.Color(0x1f0f38)
+              : new THREE.Color(0x000000),
+            emissiveIntensity: isSelectedTile ? 0.5 : isDarkness && !isFog ? 0.35 : 0,
           });
           const topMesh = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), topMat);
           topMesh.rotation.x = -Math.PI / 2;

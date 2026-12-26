@@ -191,6 +191,7 @@ export interface PlacedTile {
   rotation: number;
   locked?: boolean;
   explored?: boolean;
+  darkness?: boolean;
   zIndex?: number;
 }
 

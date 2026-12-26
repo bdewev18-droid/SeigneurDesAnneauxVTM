@@ -31,6 +31,7 @@ import {
   ArrowRight,
   Check,
   Undo2,
+  Moon,
 } from 'lucide-react';
 import {
   BoardState,
@@ -43,6 +44,7 @@ import {
 } from '../types/game';
 import { BIOME_STYLES, getRotatedCells, getTileTemplate, TILE_CATALOG } from '../data/tiles';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
+import { SPECIAL_TILES_MANIFEST } from '../data/specialTilesManifest';
 import { getHeroTemplate } from '../data/heroes';
 import {
   CELL_SIZE,
@@ -373,7 +375,16 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const flipTile = (tileUid: string) => {
     updateActiveLayer((layer) => ({
       ...layer,
-      tiles: layer.tiles.map((t) => (t.uid === tileUid ? { ...t, side: t.side === 'A' ? 'B' : 'A' } : t)),
+      tiles: layer.tiles.map((t) => {
+        if (t.uid !== tileUid) return t;
+        const nextSide = t.side === 'A' ? 'B' : 'A';
+        const nextKey = `${t.code}${nextSide}`.toUpperCase();
+        return {
+          ...t,
+          side: nextSide,
+          darkness: Boolean(SPECIAL_TILES_MANIFEST[nextKey]?.defaultDarkness),
+        };
+      }),
     }));
   };
 
@@ -390,6 +401,18 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       tiles: layer.tiles.map((t) =>
         t.uid === tileUid ? { ...t, explored: t.explored === false ? true : false } : t
       ),
+    }));
+  };
+
+  const toggleTileDarkness = (tileUid: string) => {
+    updateActiveLayer((layer) => ({
+      ...layer,
+      tiles: layer.tiles.map((t) => {
+        if (t.uid !== tileUid) return t;
+        const key = `${t.code}${t.side}`.toUpperCase();
+        const current = t.darkness ?? Boolean(SPECIAL_TILES_MANIFEST[key]?.defaultDarkness);
+        return { ...t, darkness: !current };
+      }),
     }));
   };
 
@@ -1573,7 +1596,12 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                   } ${isSelected ? 'z-10' : 'z-0'}`}
                 >
                   {/* Real transparent hexagonal scan (built-in from Drive or user uploaded) */}
-                  {scanSrc ? (
+                  {scanSrc ? (() => {
+                    const special2D = SPECIAL_TILES_MANIFEST[assetKey];
+                    const isDark2D =
+                      tile.darkness ?? Boolean(special2D?.defaultDarkness);
+                    const NORMALS_DEG_2D = [90, 150, 210, 270, 330, 30];
+                    return (
                     <div className="w-full h-full relative">
                       <img
                         src={scanSrc}
@@ -1581,15 +1609,50 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                         draggable={false}
                         style={{
                           filter: `${
-                            tile.explored === false ? 'brightness(0.32) saturate(0.25) contrast(1.1) ' : ''
+                            tile.explored === false
+                              ? 'brightness(0.32) saturate(0.25) contrast(1.1) '
+                              : isDark2D
+                              ? 'brightness(0.76) hue-rotate(-14deg) saturate(1.15) '
+                              : ''
                           }${
                             isSelected
                               ? 'drop-shadow(0 0 10px rgba(245, 158, 11, 0.9)) drop-shadow(0 10px 20px rgba(0, 0, 0, 0.75))'
+                              : isDark2D
+                              ? 'drop-shadow(0 0 8px rgba(168, 85, 247, 0.55)) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.75))'
                               : 'drop-shadow(0 6px 14px rgba(0, 0, 0, 0.65))'
                           }`,
                         }}
                         className="w-full h-full object-contain pointer-events-none select-none transition-[filter] duration-300"
                       />
+                      {/* Highlight open arrow passages on special dark-border tiles in 2D! */}
+                      {special2D?.isDarkBorder && builtinAsset && special2D.openEdges.map((eIdx) => {
+                        const ed = builtinAsset.edges[eIdx];
+                        if (!ed) return null;
+                        const [mx, my, nIdx] = ed;
+                        const deg = NORMALS_DEG_2D[nIdx] ?? 0;
+                        const px = width / 2 + mx * WORLD_TILE_SCALE;
+                        const py = height / 2 + my * WORLD_TILE_SCALE;
+                        return (
+                          <div
+                            key={eIdx}
+                            style={{
+                              left: px - 10,
+                              top: py - 10,
+                              transform: `rotate(${deg}deg)`,
+                            }}
+                            className="absolute w-5 h-5 flex items-center justify-center pointer-events-none"
+                          >
+                            <div className="w-0 h-0 border-y-[6px] border-y-transparent border-l-[10px] border-l-amber-300 drop-shadow-[0_0_6px_rgba(251,191,36,0.95)]" />
+                          </div>
+                        );
+                      })}
+                      {/* Darkness (Ténèbres) badge on tile */}
+                      {isDark2D && tile.explored !== false && (
+                        <div className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-purple-950/90 border border-purple-400/70 text-[10px] font-bold text-purple-200 shadow-lg flex items-center gap-1 pointer-events-none">
+                          <Moon className="w-3 h-3 text-purple-300" />
+                          <span>Ténèbres</span>
+                        </div>
+                      )}
                       {tile.explored === false && (
                         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                           <div className="px-2.5 py-1 rounded-full bg-black/80 border border-amber-500/45 text-[11px] font-display font-bold text-amber-200/90 shadow-lg flex items-center gap-1.5">
@@ -1604,7 +1667,8 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                         </div>
                       )}
                     </div>
-                  ) : (
+                    );
+                  })() : (
                     /* Vector Middle-earth interlocking polymino tile */
                     <div className="relative w-full h-full">
                       {rotatedCells.map(([c, r], idx) => {
@@ -1996,6 +2060,25 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
               {selectedTile.explored === false ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               {selectedTile.explored === false ? 'Brouillard' : 'Découverte'}
             </button>
+            {(() => {
+              const selKey = `${selectedTile.code}${selectedTile.side}`.toUpperCase();
+              const isDark =
+                selectedTile.darkness ?? Boolean(SPECIAL_TILES_MANIFEST[selKey]?.defaultDarkness);
+              return (
+                <button
+                  onClick={() => toggleTileDarkness(selectedTile.uid)}
+                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer ${
+                    isDark
+                      ? 'bg-purple-950/85 text-purple-200 border border-purple-400/60 shadow-[0_0_12px_rgba(168,85,247,0.35)]'
+                      : 'bg-stone-800/90 text-stone-300 border border-stone-700 hover:border-purple-500/50'
+                  }`}
+                  title="Activer / retirer l'effet Ténèbres sur cette tuile"
+                >
+                  <Moon className={`w-3.5 h-3.5 ${isDark ? 'text-purple-300' : 'text-stone-400'}`} />
+                  <span>Ténèbres</span>
+                </button>
+              );
+            })()}
             <button
               onClick={() => toggleTileLock(selectedTile.uid)}
               className={`p-1.5 rounded-lg transition ${
