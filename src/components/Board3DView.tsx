@@ -6,7 +6,7 @@ import { Footprints, Sparkles, RotateCcw, RotateCw, X, Trees, Eye } from 'lucide
 import { BoardLayerState, PlacedTile, PlacedToken } from '../types/game';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
 import { TILES_3D_MANIFEST, SceneryProp } from '../data/tiles3dManifest';
-import { CELL_SIZE, WORLD_TILE_SCALE } from '../lib/hexSnap';
+import { CELL_SIZE, WORLD_TILE_SCALE, getTileWorldEdges } from '../lib/hexSnap';
 import {
   AnimatedElementRef,
   createDetailedToken3D,
@@ -901,6 +901,182 @@ function createHeroMiniature3D(token: PlacedToken): THREE.Group {
   return group;
 }
 
+/**
+ * Computes a tile-hugging 3D walking polyline from `start` to `end` across connected tiles.
+ * - Keeps the hero on placed tiles by routing through shared tile seams and tile centers.
+ * - Strongly prefers explored (non-fogged) tiles when multiple routes exist (8x penalty on fogged transit tiles).
+ * - If paths have equal explored status, shortest route wins naturally.
+ */
+function computeTileWalkPath(
+  start: THREE.Vector3,
+  end: THREE.Vector3,
+  tiles: PlacedTile[],
+  targetTileUid?: string
+): THREE.Vector3[] {
+  if (tiles.length <= 1) return [start.clone(), end.clone()];
+
+  interface TileNode {
+    tile: PlacedTile;
+    center: THREE.Vector3;
+    radius: number;
+    edges: ReturnType<typeof getTileWorldEdges>;
+    explored: boolean;
+  }
+
+  const nodes: TileNode[] = tiles.map((tile) => {
+    const key = `${tile.code}${tile.side}`.toUpperCase();
+    const asset = BUILTIN_TILE_ASSETS[key];
+    const w = (asset ? asset.w * WORLD_TILE_SCALE : CELL_SIZE * 2) * SCALE;
+    const h = (asset ? asset.h * WORLD_TILE_SCALE : CELL_SIZE * 2) * SCALE;
+    const cx = tile.gridX * CELL_SIZE * SCALE + w / 2;
+    const cz = tile.gridY * CELL_SIZE * SCALE + h / 2;
+    return {
+      tile,
+      center: new THREE.Vector3(cx, 0.16, cz),
+      radius: Math.hypot(w, h) * 0.48,
+      edges: getTileWorldEdges(tile),
+      explored: tile.explored !== false,
+    };
+  });
+
+  const findNearestIdx = (pt: THREE.Vector3): number => {
+    let bestIdx = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < nodes.length; i++) {
+      const d = Math.hypot(pt.x - nodes[i].center.x, pt.z - nodes[i].center.z);
+      if (d < bestD) {
+        bestD = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  };
+
+  const startIdx = findNearestIdx(start);
+  let destIdx = targetTileUid ? nodes.findIndex((n) => n.tile.uid === targetTileUid) : -1;
+  if (destIdx < 0) destIdx = findNearestIdx(end);
+
+  if (startIdx === destIdx) return [start.clone(), end.clone()];
+
+  // Build tile adjacency graph using shared magnetic edges (portals)
+  interface AdjEdge {
+    to: number;
+    seam: THREE.Vector3;
+    baseDist: number;
+  }
+  const adj: AdjEdge[][] = nodes.map(() => []);
+
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const ni = nodes[i];
+      const nj = nodes[j];
+      let bestSeam: THREE.Vector3 | null = null;
+      let bestEdgeDist = 72; // 2D world px tolerance for touching edges
+
+      if (ni.edges.length > 0 && nj.edges.length > 0) {
+        for (const e1 of ni.edges) {
+          for (const e2 of nj.edges) {
+            const d2d = Math.hypot(e1.wx - e2.wx, e1.wy - e2.wy);
+            if (d2d < bestEdgeDist) {
+              bestEdgeDist = d2d;
+              bestSeam = new THREE.Vector3(
+                ((e1.wx + e2.wx) / 2) * SCALE,
+                0.16,
+                ((e1.wy + e2.wy) / 2) * SCALE
+              );
+            }
+          }
+        }
+      }
+
+      // Fallback for custom tiles without edge metadata
+      if (!bestSeam) {
+        const centerDist = ni.center.distanceTo(nj.center);
+        if (centerDist <= (ni.radius + nj.radius) * 0.98) {
+          bestSeam = ni.center.clone().add(nj.center).multiplyScalar(0.5);
+        }
+      }
+
+      if (bestSeam) {
+        const baseDist = ni.center.distanceTo(bestSeam) + bestSeam.distanceTo(nj.center);
+        adj[i].push({ to: j, seam: bestSeam, baseDist });
+        adj[j].push({ to: i, seam: bestSeam, baseDist });
+      }
+    }
+  }
+
+  // Dijkstra with strong preference for explored (discovered) tiles
+  const distArr = new Array<number>(nodes.length).fill(Infinity);
+  const prevNode = new Array<number>(nodes.length).fill(-1);
+  const prevSeam: Array<THREE.Vector3 | null> = new Array(nodes.length).fill(null);
+  const visited = new Array<boolean>(nodes.length).fill(false);
+  distArr[startIdx] = 0;
+
+  for (let step = 0; step < nodes.length; step++) {
+    let u = -1;
+    let best = Infinity;
+    for (let i = 0; i < nodes.length; i++) {
+      if (!visited[i] && distArr[i] < best) {
+        best = distArr[i];
+        u = i;
+      }
+    }
+    if (u < 0 || u === destIdx) break;
+    visited[u] = true;
+
+    for (const edge of adj[u]) {
+      const v = edge.to;
+      if (visited[v]) continue;
+      // Heavily penalize transiting through unexplored (fogged) tiles
+      const isFogTransit = !nodes[v].explored && v !== destIdx;
+      const weight = edge.baseDist * (isFogTransit ? 8.0 : 1.0);
+      if (distArr[u] + weight < distArr[v]) {
+        distArr[v] = distArr[u] + weight;
+        prevNode[v] = u;
+        prevSeam[v] = edge.seam;
+      }
+    }
+  }
+
+  // No connected tile path found (disconnected islands) -> fallback straight line
+  if (!Number.isFinite(distArr[destIdx])) {
+    return [start.clone(), end.clone()];
+  }
+
+  // Reconstruct tile chain: startIdx -> ... -> destIdx
+  const tileChain: number[] = [];
+  const seamChain: THREE.Vector3[] = [];
+  let cur = destIdx;
+  while (cur !== -1) {
+    tileChain.push(cur);
+    if (prevSeam[cur]) seamChain.push(prevSeam[cur]!);
+    cur = prevNode[cur];
+  }
+  tileChain.reverse();
+  seamChain.reverse();
+
+  // Build smooth polyline staying inside tiles & crossing at seams
+  const rawPts: THREE.Vector3[] = [start.clone()];
+  for (let i = 0; i < seamChain.length; i++) {
+    rawPts.push(seamChain[i].clone());
+    // Pass through intermediate tile centers so the hero hugs the tile interior
+    if (i < seamChain.length - 1) {
+      rawPts.push(nodes[tileChain[i + 1]].center.clone());
+    }
+  }
+  rawPts.push(end.clone());
+
+  // Deduplicate very close consecutive points
+  const waypoints: THREE.Vector3[] = [rawPts[0]];
+  for (let i = 1; i < rawPts.length; i++) {
+    if (rawPts[i].distanceTo(waypoints[waypoints.length - 1]) >= 0.12) {
+      waypoints.push(rawPts[i]);
+    }
+  }
+  if (waypoints.length < 2) return [start.clone(), end.clone()];
+  return waypoints;
+}
+
 export const Board3DView: React.FC<Board3DViewProps> = ({
   layer,
   selectedTileUid,
@@ -1247,18 +1423,51 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       }
     }
 
-    // Walking Animation State
+    // Walking Animation State (multi-waypoint tile-hugging path)
     let activeWalk: {
       uid: string;
       heroLabel: string;
       group: THREE.Group;
-      start: THREE.Vector3;
-      end: THREE.Vector3;
+      waypoints: THREE.Vector3[];
+      cumLens: number[];
+      totalLen: number;
       progress: number;
       duration: number;
       target2D: { x: number; y: number };
       targetTileUid?: string;
     } | null = null;
+
+    const startHeroWalk = (
+      heroUid: string,
+      heroGroup: THREE.Group,
+      end: THREE.Vector3,
+      target2D: { x: number; y: number },
+      targetTileUid: string | undefined,
+      statusMsg: string
+    ) => {
+      const start = heroGroup.position.clone();
+      const waypoints = computeTileWalkPath(start, end, layer.tiles, targetTileUid);
+      const cumLens: number[] = [0];
+      let totalLen = 0;
+      for (let i = 1; i < waypoints.length; i++) {
+        totalLen += waypoints[i - 1].distanceTo(waypoints[i]);
+        cumLens.push(totalLen);
+      }
+      if (totalLen < 0.12) return;
+      activeWalk = {
+        uid: heroUid,
+        heroLabel: heroGroup.userData.heroLabel || 'Héros',
+        group: heroGroup,
+        waypoints,
+        cumLens,
+        totalLen,
+        progress: 0,
+        duration: Math.min(4.0, Math.max(0.45, totalLen * 0.27)),
+        target2D,
+        targetTileUid,
+      };
+      setWalkingStatus(statusMsg);
+    };
 
     const sparkles: Array<{ mesh: THREE.Mesh; life: number }> = [];
     const sparkleGeo = new THREE.SphereGeometry(0.05, 6, 6);
@@ -1321,21 +1530,16 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
             const heroGroup = heroGroups.get(mHeroUid)!;
             const flagWorld = new THREE.Vector3();
             obj.getWorldPosition(flagWorld);
-            const start = heroGroup.position.clone();
             const end = new THREE.Vector3(flagWorld.x, 0.14, flagWorld.z);
-            const dist = start.distanceTo(end);
-            activeWalk = {
-              uid: mHeroUid,
-              heroLabel: heroGroup.userData.heroLabel || 'Héros',
-              group: heroGroup,
-              start,
+            const label = heroGroup.userData.heroLabel || 'Héros';
+            startHeroWalk(
+              mHeroUid,
+              heroGroup,
               end,
-              progress: 0,
-              duration: Math.min(2.0, Math.max(0.45, dist * 0.28)),
-              target2D: { x: Math.round(flagWorld.x / SCALE), y: Math.round(flagWorld.z / SCALE) },
-              targetTileUid: fTileUid,
-            };
-            setWalkingStatus(`${activeWalk.heroLabel} saisit le drapeau...`);
+              { x: Math.round(flagWorld.x / SCALE), y: Math.round(flagWorld.z / SCALE) },
+              fTileUid,
+              `${label} saisit le drapeau...`
+            );
           } else {
             // Even without a hero selected, clicking the flag prompts to explore or selects the tile
             callbacksRef.current.onSelectTile(fTileUid);
@@ -1355,25 +1559,18 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
 
         const mHeroUid = movingHeroRef.current;
         if (mHeroUid && heroGroups.has(mHeroUid)) {
-          // Walk selected hero onto this tile!
+          // Walk selected hero onto this tile following connected explored tiles!
           const heroGroup = heroGroups.get(mHeroUid)!;
-          const start = heroGroup.position.clone();
           const end = new THREE.Vector3(hitPt.x, Math.max(0.14, hitPt.y), hitPt.z);
-          const dist = start.distanceTo(end);
-          if (dist >= 0.15) {
-            activeWalk = {
-              uid: mHeroUid,
-              heroLabel: heroGroup.userData.heroLabel || 'Héros',
-              group: heroGroup,
-              start,
-              end,
-              progress: 0,
-              duration: Math.min(2.2, Math.max(0.5, dist * 0.28)),
-              target2D: { x: Math.round(hitPt.x / SCALE), y: Math.round(hitPt.z / SCALE) },
-              targetTileUid: tUid,
-            };
-            setWalkingStatus(`${activeWalk.heroLabel} en marche...`);
-          }
+          const label = heroGroup.userData.heroLabel || 'Héros';
+          startHeroWalk(
+            mHeroUid,
+            heroGroup,
+            end,
+            { x: Math.round(hitPt.x / SCALE), y: Math.round(hitPt.z / SCALE) },
+            tUid,
+            `${label} en marche...`
+          );
         } else if (tUid) {
           // No hero in move mode -> SELECT THE TILE (works on both explored & fogged tiles!)
           callbacksRef.current.onSelectTile(tUid);
@@ -1481,12 +1678,26 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         const t = Math.min(1, activeWalk.progress);
         const smoothT = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
-        activeWalk.group.position.lerpVectors(activeWalk.start, activeWalk.end, smoothT);
-        const angle = Math.atan2(
-          activeWalk.end.x - activeWalk.start.x,
-          activeWalk.end.z - activeWalk.start.z
-        );
-        activeWalk.group.rotation.y = angle;
+        // Sample position along the tile-hugging polyline
+        const targetDist = smoothT * activeWalk.totalLen;
+        const { waypoints, cumLens } = activeWalk;
+        let segIdx = 0;
+        while (segIdx < waypoints.length - 2 && cumLens[segIdx + 1] < targetDist) {
+          segIdx++;
+        }
+        const segStart = waypoints[segIdx];
+        const segEnd = waypoints[segIdx + 1];
+        const segLen = Math.max(0.0001, cumLens[segIdx + 1] - cumLens[segIdx]);
+        const segT = Math.min(1, Math.max(0, (targetDist - cumLens[segIdx]) / segLen));
+
+        activeWalk.group.position.lerpVectors(segStart, segEnd, segT);
+
+        // Smoothly rotate hero toward current segment direction
+        const desiredAngle = Math.atan2(segEnd.x - segStart.x, segEnd.z - segStart.z);
+        const curAngle = activeWalk.group.rotation.y;
+        let diff = ((desiredAngle - curAngle + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        activeWalk.group.rotation.y = curAngle + diff * Math.min(1, dt * 12);
 
         const animBody = activeWalk.group.getObjectByName('animBody');
         if (animBody) {
