@@ -129,7 +129,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-display font-extrabold text-base tracking-wide shadow-[0_0_28px_rgba(245,158,11,0.3)] hover:scale-[1.02] transition cursor-pointer"
           >
             <Compass className="w-5 h-5" />
-            {lang === 'en' ? 'Start a Story' : 'Démarrer une histoire'}
+            {lang === 'en' ? 'Start a Game' : 'Lancer une partie'}
           </button>
         </div>
 
@@ -285,7 +285,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div className="parchment-panel rounded-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-5">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-xl font-bold text-amber-200">
-                {lang === 'en' ? 'Start a Story' : 'Démarrer une histoire'}
+                {lang === 'en' ? 'Start a Game' : 'Lancer une partie'}
               </h3>
               <button
                 onClick={() => setShowCreateModal(false)}
