@@ -224,19 +224,60 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     }
   };
 
-  /** Automatically switch to top-down 2D view centered on (worldX, worldY) for accurate placement/rotation */
+  /** Computes a comfortable zoomed-out 2D view showing ALL tiles (so placing a new tile is effortless on mobile & desktop!) */
+  const fit2DViewportForPlacement = (tilesList: PlacedTile[], fallbackWorld?: { x: number; y: number }) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const vw = rect && rect.width > 100 ? rect.width : typeof window !== 'undefined' ? window.innerWidth : 900;
+    const vh = rect && rect.height > 100 ? rect.height : typeof window !== 'undefined' ? window.innerHeight - 80 : 650;
+    const isMobile = vw < 640;
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const t of tilesList) {
+      const dims = getTileWorldDimensions(t.code, t.side);
+      const w = dims ? dims.width : CELL_SIZE * 2;
+      const h = dims ? dims.height : CELL_SIZE * 2;
+      const x0 = t.gridX * CELL_SIZE;
+      const y0 = t.gridY * CELL_SIZE;
+      if (x0 < minX) minX = x0;
+      if (x0 + w > maxX) maxX = x0 + w;
+      if (y0 < minY) minY = y0;
+      if (y0 + h > maxY) maxY = y0 + h;
+    }
+
+    if (!Number.isFinite(minX)) {
+      const targetZ = isMobile ? 0.42 : 0.65;
+      setZoom(targetZ);
+      const cx = fallbackWorld?.x ?? 200;
+      const cy = fallbackWorld?.y ?? 200;
+      setPan({ x: Math.round(vw / 2 - cx * targetZ), y: Math.round(vh / 2 - cy * targetZ) });
+      return;
+    }
+
+    const padX = isMobile ? 110 : 180;
+    const padY = isMobile ? 210 : 180; // extra vertical breathing room for mobile top/bottom bars
+    const spanW = Math.max(320, maxX - minX + padX);
+    const spanH = Math.max(320, maxY - minY + padY);
+    const fitZ = Math.min(vw / spanW, vh / spanH);
+    const targetZ = Number(Math.min(isMobile ? 0.44 : 0.62, Math.max(0.22, fitZ)).toFixed(2));
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    setZoom(targetZ);
+    setPan({
+      x: Math.round(vw / 2 - cx * targetZ),
+      y: Math.round(vh / 2 - cy * targetZ - (isMobile ? 24 : 0)),
+    });
+  };
+
+  /** Automatically switch to top-down 2D view zoomed out cleanly for accurate placement/rotation */
   const enter2DPlacementMode = (worldX: number, worldY: number, itemUid: string) => {
     if (lock2D) return;
     if (is3D) {
       setReturnTo3DAfterPlacement(true);
       setIs3D(false);
-      const rect = canvasRef.current?.getBoundingClientRect();
-      const vw = rect ? rect.width : 900;
-      const vh = rect ? rect.height : 650;
-      setPan({
-        x: Math.round(vw / 2 - worldX * zoom),
-        y: Math.round(vh / 2 - worldY * zoom),
-      });
+      fit2DViewportForPlacement(activeLayer.tiles, { x: worldX, y: worldY });
     }
     setPendingPlacementUids((prev) => (prev.includes(itemUid) ? prev : [...prev, itemUid]));
   };
@@ -288,22 +329,22 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     setSelectedTileUid(newTile.uid);
     setSelectedTokenUid(null);
 
-    // Switch to top-down 2D view for easy magnetic placement, then return to 3D on Validate!
-    if (comingFrom3D) {
+    // Switch to zoomed-out top-down 2D view showing the whole board + new tile for effortless placement!
+    const allWithNew = [...activeLayer.tiles, newTile];
+    if (comingFrom3D && !lock2D) {
       setReturnTo3DAfterPlacement(true);
       setIs3D(false);
-      // Center 2D viewport neatly on the new tile
-      const rect = canvasRef.current?.getBoundingClientRect();
-      const vw = rect ? rect.width : 900;
-      const vh = rect ? rect.height : 650;
-      const targetWorldX = newTile.gridX * CELL_SIZE + tileW / 2;
-      const targetWorldY = newTile.gridY * CELL_SIZE + tileH / 2;
-      setPan({
-        x: Math.round(vw / 2 - targetWorldX * zoom),
-        y: Math.round(vh / 2 - targetWorldY * zoom),
+      fit2DViewportForPlacement(allWithNew, {
+        x: newTile.gridX * CELL_SIZE + tileW / 2,
+        y: newTile.gridY * CELL_SIZE + tileH / 2,
+      });
+    } else if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      fit2DViewportForPlacement(allWithNew, {
+        x: newTile.gridX * CELL_SIZE + tileW / 2,
+        y: newTile.gridY * CELL_SIZE + tileH / 2,
       });
     }
-    if (isBatchPlacement) {
+    if (isBatchPlacement && !lock2D) {
       setPendingPlacementUids((prev) => [...prev, newTile.uid]);
     }
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -1252,8 +1293,8 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
       {/* Main Board Canvas */}
       <div className="relative flex-1 min-w-0 min-h-0 h-full overflow-hidden">
-        {/* Top Floating Controls */}
-        <div className="absolute top-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-1.5 pointer-events-none">
+        {/* Top Floating Controls (wraps cleanly on narrow mobile screens -> zero overlap!) */}
+        <div className="absolute top-2 left-2 right-2 z-20 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
           <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto min-w-0">
             <button
               onClick={() => setPaletteOpen((o) => !o)}
@@ -1394,27 +1435,24 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             </button>
             <div className="w-px h-5 bg-stone-800 mx-0.5" />
             <button
-              onClick={() => setZoom((z) => Math.max(0.35, Number((z - 0.12).toFixed(2))))}
+              onClick={() => setZoom((z) => Math.max(0.2, Number((z - 0.1).toFixed(2))))}
               className="p-1.5 rounded-lg text-stone-300 hover:bg-stone-800"
               title="Dézoomer"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
-            <span className="text-[11px] font-mono text-stone-300 min-w-[38px] text-center">
+            <span className="text-[11px] font-mono text-stone-300 min-w-[34px] text-center">
               {Math.round(zoom * 100)}%
             </span>
             <button
-              onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.12).toFixed(2))))}
+              onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.1).toFixed(2))))}
               className="p-1.5 rounded-lg text-stone-300 hover:bg-stone-800"
               title="Zoomer"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
             <button
-              onClick={() => {
-                setZoom(compact ? 0.72 : 0.88);
-                setPan({ x: 140, y: 110 });
-              }}
+              onClick={() => fit2DViewportForPlacement(activeLayer.tiles)}
               className="p-1.5 rounded-lg text-stone-300 hover:bg-stone-800"
               title="Recentrer la vue"
             >
@@ -1833,12 +1871,12 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
         {/* Top-Center 2D Placement Batch Validation Banner */}
         {!is3D && pendingPlacementUids.length > 0 && (
-          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2 rounded-2xl bg-emerald-950/95 border border-emerald-400/60 shadow-2xl text-xs text-emerald-50">
-            <span className="font-semibold">
+          <div className="absolute top-[96px] sm:top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl bg-emerald-950/95 border border-emerald-400/60 shadow-2xl text-xs text-emerald-50 whitespace-nowrap">
+            <span className="font-semibold hidden sm:inline">
               Placement vue du dessus ({pendingPlacementUids.length} élément
               {pendingPlacementUids.length > 1 ? 's' : ''})
             </span>
-            <span className="text-emerald-200/80 hidden sm:inline">
+            <span className="text-emerald-200/80 hidden md:inline">
               • Déplacez, pivotez ou cliquez un autre élément pour grouper
             </span>
             <button

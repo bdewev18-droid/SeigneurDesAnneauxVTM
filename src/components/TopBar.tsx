@@ -87,14 +87,29 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <button
             onClick={onGoHome}
-            className="flex items-center gap-2 px-1 sm:px-2 py-1 rounded-lg hover:bg-amber-500/10 transition text-left min-w-0 cursor-pointer"
+            className="flex items-center gap-1.5 sm:gap-2 px-1 sm:px-2 py-1 rounded-lg hover:bg-amber-500/10 transition text-left min-w-0 cursor-pointer shrink-0"
             title={lang === 'en' ? 'Back to Home' : "Retour à l'accueil"}
           >
-            <img
-              src="./assets/logo-lotr.webp"
-              alt="The Lord of the Rings: Journeys in Middle-earth"
-              className="h-9 sm:h-10 w-auto object-contain shrink-0 drop-shadow-[0_1px_6px_rgba(245,185,66,0.35)]"
-            />
+            {view === 'board' ? (
+              <>
+                <img
+                  src="./favicon.png"
+                  alt="Terre du Milieu"
+                  className="sm:hidden h-8 w-8 rounded-lg border border-amber-500/40 object-cover shrink-0"
+                />
+                <img
+                  src="./assets/logo-lotr.webp"
+                  alt="The Lord of the Rings: Journeys in Middle-earth"
+                  className="hidden sm:block h-10 w-auto object-contain shrink-0 drop-shadow-[0_1px_6px_rgba(245,185,66,0.35)]"
+                />
+              </>
+            ) : (
+              <img
+                src="./assets/logo-lotr.webp"
+                alt="The Lord of the Rings: Journeys in Middle-earth"
+                className="h-9 sm:h-10 w-auto object-contain shrink-0 drop-shadow-[0_1px_6px_rgba(245,185,66,0.35)]"
+              />
+            )}
             {view === 'board' && session && (
               <div className="leading-tight min-w-0 hidden md:block border-l border-amber-500/25 pl-2">
                 <div className="text-[11px] font-semibold text-amber-200 truncate max-w-[180px]">
@@ -104,11 +119,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                   {lang === 'en' ? 'Chapter' : 'Chapitre'} {currentChapter}/{TOTAL_CHAPTERS}
                 </div>
               </div>
-            )}
-            {view === 'board' && session && (
-              <span className="md:hidden text-[11px] font-bold text-amber-200 whitespace-nowrap">
-                Ch.{currentChapter}/{TOTAL_CHAPTERS}
-              </span>
             )}
           </button>
 
@@ -155,7 +165,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span className="hidden sm:inline">
                   {lang === 'en' ? 'Chapter Finished' : 'Chapitre terminé'}
                 </span>
-                <span className="sm:hidden">Ch. fini</span>
+                <span className="sm:hidden">Ch.{currentChapter}/{TOTAL_CHAPTERS}</span>
               </button>
             )}
           </div>

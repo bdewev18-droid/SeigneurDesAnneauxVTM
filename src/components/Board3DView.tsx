@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Footprints, RotateCcw, RotateCw, X } from 'lucide-react';
+import { RotateCcw, RotateCw } from 'lucide-react';
 import { BoardLayerState, PlacedTile, PlacedToken } from '../types/game';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
 import { TILES_3D_MANIFEST, SceneryProp } from '../data/tiles3dManifest';
@@ -1147,8 +1147,8 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     const height = container.clientHeight || 600;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b100c);
-    scene.fog = new THREE.FogExp2(0x0b100c, 0.02);
+    scene.background = new THREE.Color(0x0f1511);
+    scene.fog = new THREE.FogExp2(0x0f1511, 0.0085);
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 150);
     cameraRef.current = camera;
@@ -1159,7 +1159,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.28;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
@@ -1171,12 +1171,12 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     controls.maxDistance = 52;
     controlsRef.current = controls;
 
-    // Warm Middle-earth lighting
-    const hemiLight = new THREE.HemisphereLight(0xdfeeff, 0x262015, 0.8);
+    // Bright, crisp Middle-earth daylight (clear on both mobile OLED and desktop!)
+    const hemiLight = new THREE.HemisphereLight(0xf4f8ff, 0x4b4232, 1.45);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xffe4b3, 1.85);
-    dirLight.position.set(12, 13, 9);
+    const dirLight = new THREE.DirectionalLight(0xfff0d4, 2.25);
+    dirLight.position.set(12, 16, 10);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(2048, 2048);
     dirLight.shadow.camera.near = 2;
@@ -1188,6 +1188,10 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     dirLight.shadow.camera.bottom = -d;
     dirLight.shadow.bias = -0.0005;
     scene.add(dirLight);
+
+    const fillLight = new THREE.DirectionalLight(0xdcebff, 0.65);
+    fillLight.position.set(-10, 12, -8);
+    scene.add(fillLight);
 
     const tablePlane = new THREE.Mesh(
       new THREE.PlaneGeometry(160, 160),
@@ -1917,37 +1921,18 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     controlsRef.current.update();
   };
 
-  const movingHero = layer.tokens.find((t) => t.uid === movingHeroUid);
-
   return (
     <div
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative w-full h-full overflow-hidden bg-[#0b100c] transition-shadow ${
+      className={`relative w-full h-full overflow-hidden bg-[#0f1511] transition-shadow ${
         isDropHover ? 'ring-2 ring-inset ring-amber-400/80' : ''
       }`}
     >
       <div ref={mountRef} className="w-full h-full" />
 
-      {/* Top-Center Active Hero Walking Banner */}
-      {movingHero && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-amber-950/90 border border-amber-400/60 text-xs text-amber-100 shadow-xl flex items-center gap-2">
-          <Footprints className="w-3.5 h-3.5 text-amber-300" />
-          <span>
-            <strong>{movingHero.label}</strong> sélectionné — cliquez une tuile ou un drapeau pour le déplacer
-          </span>
-          <button
-            onClick={() => setMovingHeroUid(null)}
-            className="p-0.5 rounded-full hover:bg-black/40 text-amber-300"
-            title="Quitter le mode déplacement (Échap)"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* Compact Top-Right 3D Controls (clean icons on mobile, full labels on sm+) */}
+      {/* Compact Top-Right 3D Camera Controls */}
       <div className="absolute top-14 sm:top-16 right-2.5 sm:right-3 z-20 flex flex-col items-end gap-1.5">
         {walkingStatus && (
           <div className="px-3 py-1 rounded-lg bg-black/80 border border-amber-400/50 text-xs text-amber-200 font-semibold">
