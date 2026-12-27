@@ -261,6 +261,52 @@ export type CampaignId =
 
 export type CampaignStatus = 'in_progress' | 'completed' | 'archived';
 
+export interface CampaignNoteEntry {
+  id: string;
+  scope: 'adventure' | 'chapter';
+  chapter: number; // 1..12 when scope === 'chapter', 0 for 'adventure'
+  title: string;
+  content: string;
+  pinned?: boolean;
+  updatedAt: string;
+}
+
+export type RelationNodeRole = 'ally' | 'enemy' | 'neutral' | 'location' | 'clue';
+
+export interface RelationGroup {
+  id: string;
+  name: string;
+  color: string;
+  scope: 'adventure' | 'chapter';
+  chapter: number;
+}
+
+export interface RelationNode {
+  id: string;
+  name: string;
+  subtitle?: string;
+  role: RelationNodeRole;
+  groupId?: string;
+  scope: 'adventure' | 'chapter';
+  chapter: number;
+  x: number;
+  y: number;
+}
+
+export interface RelationEdge {
+  id: string;
+  fromId: string;
+  toId: string;
+  label?: string;
+  color?: string;
+}
+
+export interface RelationGraphState {
+  groups: RelationGroup[];
+  nodes: RelationNode[];
+  edges: RelationEdge[];
+}
+
 export interface GameSession {
   id: string;
   name: string;
@@ -269,6 +315,8 @@ export interface GameSession {
   chapter?: number;
   status?: CampaignStatus;
   historyNotes?: string;
+  notesEntries?: CampaignNoteEntry[];
+  relationGraph?: RelationGraphState;
   mode: PlayMode;
   round: number;
   phase: TurnPhase;

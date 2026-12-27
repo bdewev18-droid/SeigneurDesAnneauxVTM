@@ -18,11 +18,15 @@ import {
 import { TopBar } from './components/TopBar';
 import { HomeScreen } from './components/HomeScreen';
 import { BoardSimulator } from './components/BoardSimulator';
+import { NotesView } from './components/NotesView';
+import { RelationChartView } from './components/RelationChartView';
+import { Map as MapIcon, BookOpen, Network } from 'lucide-react';
 import { Language, loadLanguage, saveLanguage } from './lib/i18n';
 import { buildChapterStartingTiles, TOTAL_CHAPTERS } from './data/chapterPresets';
 
 export function App() {
   const [view, setView] = useState<'home' | 'board'>('home');
+  const [activeTab, setActiveTab] = useState<'board' | 'notes' | 'relations'>('board');
   const [lang, setLang] = useState<Language>(() => loadLanguage());
   const [sessions, setSessions] = useState<GameSession[]>(() => loadLocalSessions());
   const [activeSessionId, setActiveSessionId] = useState<string | null>(() => loadActiveSessionId());
@@ -272,9 +276,82 @@ export function App() {
           lang={lang}
         />
       ) : (
-        <main className="flex-1 min-h-0 w-full overflow-hidden">
-          <BoardSimulator session={activeSession} onUpdateSession={handleUpdateSession} />
-        </main>
+        <>
+          <main className="flex-1 min-h-0 w-full overflow-hidden">
+            {activeTab === 'board' && (
+              <BoardSimulator session={activeSession} onUpdateSession={handleUpdateSession} />
+            )}
+            {activeTab === 'notes' && (
+              <NotesView
+                session={activeSession}
+                onUpdateSession={handleUpdateSession}
+                lang={lang}
+              />
+            )}
+            {activeTab === 'relations' && (
+              <RelationChartView
+                session={activeSession}
+                onUpdateSession={handleUpdateSession}
+                lang={lang}
+              />
+            )}
+          </main>
+
+          {/* Bottom Navigation Bar (Mobile-first & sleek desktop bar) */}
+          <nav className="h-14 shrink-0 border-t border-amber-500/25 bg-[#0d100d]/95 backdrop-blur-md px-2 sm:px-6 flex items-center justify-around sm:justify-center sm:gap-4 z-30">
+            <button
+              onClick={() => setActiveTab('board')}
+              className={`flex-1 sm:flex-initial sm:min-w-[130px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 py-1.5 px-3 rounded-xl transition cursor-pointer ${
+                activeTab === 'board'
+                  ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50'
+                  : 'text-stone-400 hover:text-stone-200 border border-transparent'
+              }`}
+            >
+              <MapIcon className="w-4 h-4 shrink-0" />
+              <span className="text-[11px] sm:text-xs font-bold">
+                {lang === 'en' ? 'Board' : 'Plateau'}
+              </span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('notes')}
+              className={`flex-1 sm:flex-initial sm:min-w-[130px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 py-1.5 px-3 rounded-xl transition cursor-pointer relative ${
+                activeTab === 'notes'
+                  ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50'
+                  : 'text-stone-400 hover:text-stone-200 border border-transparent'
+              }`}
+            >
+              <BookOpen className="w-4 h-4 shrink-0" />
+              <span className="text-[11px] sm:text-xs font-bold">
+                {lang === 'en' ? 'Notes' : 'Notes'}
+              </span>
+              {(activeSession.notesEntries?.length ?? 0) > 0 && (
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/25 text-amber-300 font-bold">
+                  {activeSession.notesEntries!.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setActiveTab('relations')}
+              className={`flex-1 sm:flex-initial sm:min-w-[130px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 py-1.5 px-3 rounded-xl transition cursor-pointer relative ${
+                activeTab === 'relations'
+                  ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50'
+                  : 'text-stone-400 hover:text-stone-200 border border-transparent'
+              }`}
+            >
+              <Network className="w-4 h-4 shrink-0" />
+              <span className="text-[11px] sm:text-xs font-bold">
+                {lang === 'en' ? 'Characters' : 'Organigramme'}
+              </span>
+              {(activeSession.relationGraph?.nodes.length ?? 0) > 0 && (
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/25 text-amber-300 font-bold">
+                  {activeSession.relationGraph!.nodes.length}
+                </span>
+              )}
+            </button>
+          </nav>
+        </>
       )}
 
       {/* Chapter Start Modal: Choose Journey Map OR Battle Map (mutually exclusive per chapter!) */}
