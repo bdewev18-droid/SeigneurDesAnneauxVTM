@@ -19,6 +19,7 @@ import {
   OFFICIAL_DAMAGE_FEAR,
   OFFICIAL_SKILL_CARDS,
 } from '../data/lexiconData';
+import { buildChapterStartingTiles, buildStartingHeroTokens } from '../data/chapterPresets';
 
 const ROLE_LEXICON_OWNER: Record<string, string> = {
   captain: 'Captain',
@@ -239,17 +240,8 @@ export function createNewSession(
 ): GameSession {
   const campaign = getCampaignByIdOrName(campaignId);
   const party = heroIds.map((id) => createHeroState(id));
-
-  const heroTokens = party.map((h, idx) => ({
-    uid: uid(),
-    category: 'hero' as const,
-    templateId: h.heroId,
-    label: h.name,
-    x: 90 + idx * 54,
-    y: 90,
-    color: h.color,
-    heroUid: h.uid,
-  }));
+  const starting = buildChapterStartingTiles(campaign.id, 1);
+  const heroTokens = buildStartingHeroTokens(party, starting.heroSpawn);
 
   return {
     id: uid(),
@@ -266,46 +258,14 @@ export function createNewSession(
     threat: 0,
     party,
     board: {
-      activeMap: 'journey',
+      activeMap: starting.activeMap,
       journey: {
-        tiles: [
-          {
-            uid: uid(),
-            code: '100',
-            side: 'A',
-            gridX: 0,
-            gridY: 0,
-            rotation: 0,
-            locked: false,
-          },
-        ],
-        tokens: [
-          ...heroTokens,
-          {
-            uid: uid(),
-            category: 'interaction',
-            templateId: 'explore',
-            label: 'Exploration',
-            x: 245,
-            y: 90,
-            color: '#d4a64a',
-            icon: '🧭',
-          },
-        ],
+        tiles: starting.activeMap === 'journey' ? starting.journeyTiles : [],
+        tokens: starting.activeMap === 'journey' ? heroTokens : [],
       },
       battle: {
-        tiles: [
-          {
-            uid: uid(),
-            code: 'C1',
-            side: 'A',
-            gridX: 0,
-            gridY: 0,
-            rotation: 0,
-            locked: true,
-          },
-        ],
-        tokens: [],
+        tiles: starting.activeMap === 'battle' ? starting.battleTiles : [],
+        tokens: starting.activeMap === 'battle' ? heroTokens : [],
       },
       snapToGrid: true,
       showGrid: false,

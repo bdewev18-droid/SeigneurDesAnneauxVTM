@@ -1,4 +1,4 @@
-import { CampaignId, PlacedTile } from '../types/game';
+import { CampaignId, HeroState, PlacedTile, PlacedToken } from '../types/game';
 import { uid } from '../lib/gameFactory';
 
 export const TOTAL_CHAPTERS = 12;
@@ -8,6 +8,8 @@ export interface ChapterPreset {
   chapter: number;
   title?: string;
   startingMap: 'journey' | 'battle';
+  /** World-px center (x, y) where the party heroes start in this chapter */
+  heroSpawn: { x: number; y: number };
   tiles: Array<{
     code: string;
     side: 'A' | 'B';
@@ -19,15 +21,29 @@ export interface ChapterPreset {
 }
 
 /**
- * Configurations de tuiles de départ par histoire et par chapitre.
- * À enrichir au fur et à mesure avec les dispositions de départ exactes de chaque chapitre.
+ * Configurations de tuiles de départ officielles par histoire et par chapitre.
+ * On place uniquement la ou les tuiles de départ fixes (les autres tuiles dépendent des extensions).
  */
 export const CHAPTER_PRESETS: ChapterPreset[] = [
   {
+    // Les Os d'Arnor — Chapitre 1 : tuile 302A seule, héros au milieu (zone 2)
     campaignId: 'bones_of_arnor',
     chapter: 1,
     startingMap: 'journey',
-    tiles: [{ code: '100', side: 'A', gridX: 0, gridY: 0, rotation: 0, explored: true }],
+    heroSpawn: { x: 245, y: 192 },
+    tiles: [{ code: '302', side: 'A', gridX: 0, gridY: 0, rotation: 0, explored: true }],
+  },
+  {
+    // À la Poursuite de la Couronne de Braise — Chapitre 1 : 2 plateaux combat verts (C1A) côte à côte,
+    // héros dans la case en bas à gauche du plateau gauche.
+    campaignId: 'hunt_ember_crown',
+    chapter: 1,
+    startingMap: 'battle',
+    heroSpawn: { x: 98, y: 491 },
+    tiles: [
+      { code: 'C1', side: 'A', gridX: 0, gridY: 0, rotation: 0, explored: true },
+      { code: 'C1', side: 'A', gridX: 3.7, gridY: 0, rotation: 0, explored: true },
+    ],
   },
 ];
 
@@ -36,10 +52,38 @@ export function getChapterPreset(campaignId: CampaignId | undefined, chapter: nu
   return CHAPTER_PRESETS.find((p) => p.campaignId === campaignId && p.chapter === chapter);
 }
 
+/** Places 1–5 hero tokens neatly clustered around the chapter starting zone */
+export function buildStartingHeroTokens(
+  party: HeroState[],
+  spawn: { x: number; y: number }
+): PlacedToken[] {
+  const offsets: Array<[number, number]> = [
+    [0, 0],
+    [-30, 18],
+    [30, 18],
+    [-26, -24],
+    [26, -24],
+  ];
+  return party.map((h, idx) => {
+    const [dx, dy] = offsets[idx % offsets.length];
+    return {
+      uid: uid(),
+      category: 'hero' as const,
+      templateId: h.heroId,
+      label: h.name,
+      x: Math.round(spawn.x + dx),
+      y: Math.round(spawn.y + dy),
+      color: h.color,
+      heroUid: h.uid,
+    };
+  });
+}
+
 export function buildChapterStartingTiles(campaignId: CampaignId | undefined, chapter: number): {
   activeMap: 'journey' | 'battle';
   journeyTiles: PlacedTile[];
   battleTiles: PlacedTile[];
+  heroSpawn: { x: number; y: number };
 } {
   const preset = getChapterPreset(campaignId, chapter);
   if (!preset) {
@@ -47,8 +91,9 @@ export function buildChapterStartingTiles(campaignId: CampaignId | undefined, ch
       activeMap: 'journey',
       journeyTiles: [],
       battleTiles: [
-        { uid: uid(), code: 'C1', side: 'A', gridX: 0, gridY: 0, rotation: 0, locked: true },
+        { uid: uid(), code: 'C1', side: 'A', gridX: 0, gridY: 0, rotation: 0, explored: true, locked: true },
       ],
+      heroSpawn: { x: 140, y: 140 },
     };
   }
 
@@ -60,7 +105,7 @@ export function buildChapterStartingTiles(campaignId: CampaignId | undefined, ch
     gridY: t.gridY,
     rotation: t.rotation,
     explored: t.explored ?? true,
-    locked: false,
+    locked: true,
   }));
 
   if (preset.startingMap === 'battle') {
@@ -68,6 +113,7 @@ export function buildChapterStartingTiles(campaignId: CampaignId | undefined, ch
       activeMap: 'battle',
       journeyTiles: [],
       battleTiles: mapped,
+      heroSpawn: preset.heroSpawn,
     };
   }
 
@@ -75,7 +121,8 @@ export function buildChapterStartingTiles(campaignId: CampaignId | undefined, ch
     activeMap: 'journey',
     journeyTiles: mapped,
     battleTiles: [
-      { uid: uid(), code: 'C1', side: 'A', gridX: 0, gridY: 0, rotation: 0, locked: true },
+      { uid: uid(), code: 'C1', side: 'A', gridX: 0, gridY: 0, rotation: 0, explored: true, locked: true },
     ],
+    heroSpawn: preset.heroSpawn,
   };
 }

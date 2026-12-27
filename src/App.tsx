@@ -22,7 +22,12 @@ import { NotesView } from './components/NotesView';
 import { RelationChartView } from './components/RelationChartView';
 import { Map as MapIcon, BookOpen, Network, CheckCircle2, Trophy, ExternalLink } from 'lucide-react';
 import { Language, loadLanguage, saveLanguage } from './lib/i18n';
-import { buildChapterStartingTiles, TOTAL_CHAPTERS } from './data/chapterPresets';
+import {
+  buildChapterStartingTiles,
+  buildStartingHeroTokens,
+  getChapterPreset,
+  TOTAL_CHAPTERS,
+} from './data/chapterPresets';
 import {
   createLiveSyncHandle,
   LiveSyncHandle,
@@ -242,7 +247,12 @@ export function App() {
     setSessions((prev) => [session, ...prev]);
     setActiveSessionId(session.id);
     setView('board');
-    setPendingChapterChoice({ chapter: session.chapter ?? 1 });
+    // If Chapter 1 already has an official preset (e.g. Os d'Arnor 302A or Couronne de Braise 2x C1A),
+    // jump straight onto the ready board without asking Journey vs Battle!
+    const ch1Preset = getChapterPreset(session.campaignId, session.chapter ?? 1);
+    if (!ch1Preset) {
+      setPendingChapterChoice({ chapter: session.chapter ?? 1 });
+    }
     liveSyncRef.current?.sendSession(session);
     scheduleCloudSync(session.id);
   };
@@ -252,7 +262,7 @@ export function App() {
     const chap = pendingChapterChoice.chapter;
     setPendingChapterChoice(null);
 
-    const { journeyTiles, battleTiles } = buildChapterStartingTiles(activeSession.campaignId, chap);
+    const { journeyTiles, battleTiles, heroSpawn } = buildChapterStartingTiles(activeSession.campaignId, chap);
     const defaultBattleTile =
       battleTiles.length > 0
         ? battleTiles
@@ -265,20 +275,11 @@ export function App() {
               gridY: 0,
               rotation: 0,
               explored: true,
-              locked: false,
+              locked: true,
             },
           ];
 
-    const freshHeroTokens = activeSession.party.map((h, idx) => ({
-      uid: uid(),
-      category: 'hero' as const,
-      templateId: h.heroId,
-      label: h.name,
-      x: 120 + idx * 54,
-      y: 120,
-      color: h.color,
-      heroUid: h.uid,
-    }));
+    const freshHeroTokens = buildStartingHeroTokens(activeSession.party, heroSpawn);
 
     handleUpdateSession((s) => ({
       ...s,

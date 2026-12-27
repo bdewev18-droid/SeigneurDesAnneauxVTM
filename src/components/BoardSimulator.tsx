@@ -1526,7 +1526,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                         style={{
                           filter: `${
                             tile.explored === false
-                              ? 'brightness(0.32) saturate(0.25) contrast(1.1) '
+                              ? 'grayscale(100%) sepia(22%) brightness(0.94) contrast(1.06) '
                               : isDark2D
                               ? 'brightness(0.76) hue-rotate(-14deg) saturate(1.15) '
                               : ''
