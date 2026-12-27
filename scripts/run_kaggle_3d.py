@@ -198,10 +198,17 @@ def ensure_numpy_healthy():
             except Exception:
                 pass
     subprocess.run(
-        [sys.executable, '-m', 'pip', 'install', '-q', '--no-deps', '--no-cache-dir', 'numpy==2.1.3'],
+        [
+            sys.executable, '-m', 'pip', 'install',
+            '--ignore-installed', '--no-deps', '--no-cache-dir', 'numpy==2.1.3',
+        ],
         check=False,
     )
-    print('✅ numpy réparé !', flush=True)
+    chk2 = subprocess.run([sys.executable, '-c', 'import numpy; print("numpy OK:", numpy.__version__, numpy.__file__)'])
+    if chk2.returncode != 0:
+        print('⚠️ numpy toujours HS après réparation', flush=True)
+    else:
+        print('✅ numpy réparé !', flush=True)
 
 
 if __name__ == '__main__':
