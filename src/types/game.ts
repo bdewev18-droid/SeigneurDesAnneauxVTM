@@ -199,6 +199,7 @@ export interface PlacedTile {
 export type TokenCategory = 'interaction' | 'terrain' | 'hero' | 'enemy';
 
 export type EnemyCondition = 'stunned' | 'sundered' | 'empowered';
+export type EnemyBannerId = 'fist' | 'eye' | 'rune' | 'skull';
 
 export interface EnemyTemplate {
   id: string;
@@ -230,6 +231,8 @@ export interface PlacedToken {
   maxHp?: number;
   elite?: boolean;
   conditions?: EnemyCondition[];
+  /** Optional war-banner clipped onto an enemy group to distinguish identical units */
+  banner?: EnemyBannerId;
   /** Hero link */
   heroUid?: string;
   /** General note */

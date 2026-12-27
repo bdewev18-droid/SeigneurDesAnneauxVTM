@@ -48,7 +48,7 @@ import {
   getTileWorldDimensions,
 } from '../lib/hexSnap';
 import { Board3DView } from './Board3DView';
-import { ENEMY_CATALOG, INTERACTION_TOKENS, TERRAIN_TOKENS } from '../data/tokens';
+import { ENEMY_BANNERS, ENEMY_CATALOG, INTERACTION_TOKENS, TERRAIN_TOKENS } from '../data/tokens';
 import { EXPANSIONS } from '../data/expansions';
 import { uid } from '../lib/gameFactory';
 import { getAllTileAssets } from '../lib/assetStore';
@@ -1738,6 +1738,9 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 const count = token.count ?? 1;
                 const damage = token.damage ?? 0;
                 const maxHp = token.maxHp ?? 5;
+                const bannerDef = token.banner
+                  ? ENEMY_BANNERS.find((b) => b.id === token.banner)
+                  : undefined;
                 return (
                   <div
                     key={token.uid}
@@ -1748,7 +1751,10 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                     } transition-transform`}
                   >
                     <div
-                      style={{ backgroundColor: token.color }}
+                      style={{
+                        backgroundColor: token.color,
+                        boxShadow: bannerDef ? `0 0 0 3px ${bannerDef.color}` : undefined,
+                      }}
                       className={`relative w-14 h-14 rounded-xl border-2 flex flex-col items-center justify-center text-white shadow-xl ${
                         token.elite
                           ? 'border-amber-400 ring-2 ring-amber-400/50'
@@ -1759,6 +1765,14 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                     >
                       {token.elite && (
                         <Crown className="w-3.5 h-3.5 text-amber-300 absolute -top-2.5 drop-shadow" />
+                      )}
+                      {bannerDef && (
+                        <img
+                          src={bannerDef.image}
+                          alt={bannerDef.label}
+                          draggable={false}
+                          className="w-6 h-12 object-contain absolute -top-5 -right-3 drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] pointer-events-none"
+                        />
                       )}
                       <Skull className="w-5 h-5 opacity-90" />
                       <span className="text-[11px] font-bold leading-none mt-0.5">×{count}</span>
@@ -2104,6 +2118,42 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
             {selectedToken.category === 'enemy' && (
               <>
+                <div className="w-px h-5 bg-stone-700" />
+                {/* Official War-Banner selector (optional — click to attach, click active again to remove) */}
+                <div className="flex items-center gap-1 text-xs">
+                  <span className="text-stone-400 hidden sm:inline">Drapeau:</span>
+                  {ENEMY_BANNERS.map((b) => {
+                    const active = selectedToken.banner === b.id;
+                    return (
+                      <button
+                        key={b.id}
+                        onClick={() =>
+                          updateToken(selectedToken.uid, (t) => ({
+                            ...t,
+                            banner: t.banner === b.id ? undefined : b.id,
+                          }))
+                        }
+                        title={
+                          active
+                            ? `Retirer la bannière ${b.label}`
+                            : `Adosser la bannière ${b.label}`
+                        }
+                        className={`w-7 h-9 rounded-lg p-0.5 flex items-center justify-center border transition cursor-pointer ${
+                          active
+                            ? 'bg-amber-500/25 border-amber-300 ring-2 ring-amber-400/60 scale-105'
+                            : 'bg-stone-900/90 border-stone-700 hover:border-amber-500/60 opacity-75 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={b.image}
+                          alt={b.label}
+                          draggable={false}
+                          className="w-full h-full object-contain pointer-events-none"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
                 <div className="w-px h-5 bg-stone-700" />
                 {/* Count */}
                 <div className="flex items-center gap-1 text-xs">

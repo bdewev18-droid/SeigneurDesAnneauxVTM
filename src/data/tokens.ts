@@ -1,4 +1,18 @@
-import { EnemyTemplate } from '../types/game';
+import { EnemyBannerId, EnemyTemplate } from '../types/game';
+
+export interface EnemyBannerTemplate {
+  id: EnemyBannerId;
+  label: string;
+  color: string;
+  image: string;
+}
+
+export const ENEMY_BANNERS: EnemyBannerTemplate[] = [
+  { id: 'fist', label: 'Poing (Gris)', color: '#9e9585', image: './assets/banners/banner_1.png' },
+  { id: 'eye', label: 'Œil (Rouge)', color: '#c9382c', image: './assets/banners/banner_2.png' },
+  { id: 'rune', label: 'Rune (Jaune)', color: '#d4a828', image: './assets/banners/banner_3.png' },
+  { id: 'skull', label: 'Crâne (Violet)', color: '#8b4ca8', image: './assets/banners/banner_4.png' },
+];
 
 export interface InteractionTokenTemplate {
   id: string;

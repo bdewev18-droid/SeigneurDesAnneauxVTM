@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PlacedToken } from '../types/game';
+import { ENEMY_BANNERS } from '../data/tokens';
 
 const officialTokenTexCache = new Map<string, THREE.Texture>();
 const officialTexLoader = new THREE.TextureLoader();
@@ -380,6 +381,59 @@ export function createDetailedToken3D(
       halo.rotation.x = Math.PI / 2;
       halo.position.y = 1.1;
       g.add(halo);
+    }
+
+    // Optional Official War-Banner clipped behind/above the enemy miniature to distinguish identical units!
+    if (token.banner) {
+      const bannerDef = ENEMY_BANNERS.find((b) => b.id === token.banner);
+      if (bannerDef) {
+        const bannerColor = new THREE.Color(bannerDef.color);
+        const bannerGroup = new THREE.Group();
+        bannerGroup.position.set(-0.32, 0.08, -0.32);
+
+        // Tall iron banner pole rising cleanly above the miniature
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b332c, metalness: 0.65, roughness: 0.35 });
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 2.05, 8), poleMat);
+        pole.position.y = 1.02;
+        pole.castShadow = true;
+        bannerGroup.add(pole);
+
+        // Iron crossbar at top
+        const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.62, 8), poleMat);
+        cross.rotation.z = Math.PI / 2;
+        cross.position.y = 2.0;
+        bannerGroup.add(cross);
+
+        // Double-sided official banner cloth (150x340 aspect ~ 0.48 x 1.05)
+        const bannerTex = getOfficialTokenTexture(bannerDef.image);
+        const clothMat = new THREE.MeshBasicMaterial({
+          map: bannerTex,
+          transparent: true,
+          alphaTest: 0.25,
+          side: THREE.DoubleSide,
+        });
+        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 1.16), clothMat);
+        cloth.position.set(0, 1.44, 0.02);
+        cloth.renderOrder = 9;
+        bannerGroup.add(cloth);
+
+        // Colored identification ring around the enemy's base matching the banner
+        const idRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.49, 0.60, 28),
+          new THREE.MeshBasicMaterial({
+            color: bannerColor,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false,
+          })
+        );
+        idRing.rotation.x = -Math.PI / 2;
+        idRing.position.y = 0.04;
+        g.add(idRing);
+
+        g.add(bannerGroup);
+      }
     }
   }
   // --- 2. INDIVIDUALS / NPCs (P1, P2, P5, P6) ---
