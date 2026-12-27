@@ -23,6 +23,11 @@ OUTPUT_DIR = os.path.join(WORK_DIR, 'output')
 os.makedirs(TMP_DIR, exist_ok=True)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
+# S'assurer que Hunyuan3D-2 est toujours dans sys.path (indispensable sur Kaggle)
+HY3D_DIR = os.path.join(WORK_DIR, 'Hunyuan3D-2')
+if os.path.isdir(HY3D_DIR) and HY3D_DIR not in sys.path:
+    sys.path.insert(0, HY3D_DIR)
+
 
 def find_input_images():
     exts = ('.jpg', '.jpeg', '.png', '.webp')
