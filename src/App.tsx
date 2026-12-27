@@ -20,7 +20,7 @@ import { HomeScreen } from './components/HomeScreen';
 import { BoardSimulator } from './components/BoardSimulator';
 import { NotesView } from './components/NotesView';
 import { RelationChartView } from './components/RelationChartView';
-import { Map as MapIcon, BookOpen, Network } from 'lucide-react';
+import { Map as MapIcon, BookOpen, Network, CheckCircle2, Trophy } from 'lucide-react';
 import { Language, loadLanguage, saveLanguage } from './lib/i18n';
 import { buildChapterStartingTiles, TOTAL_CHAPTERS } from './data/chapterPresets';
 
@@ -350,6 +350,33 @@ export function App() {
                 </span>
               )}
             </button>
+
+            <div className="w-px h-7 bg-stone-800 mx-0.5 sm:mx-2 shrink-0" />
+
+            {activeSession.status === 'completed' ? (
+              <span className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 py-1.5 px-2.5 sm:px-3 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 text-[10px] sm:text-xs font-bold shrink-0">
+                <Trophy className="w-4 h-4 shrink-0" />
+                <span>{lang === 'en' ? 'Done' : 'Terminée'}</span>
+              </span>
+            ) : activeSession.status === 'archived' ? (
+              <span className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 py-1.5 px-2.5 sm:px-3 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-[10px] sm:text-xs font-bold shrink-0">
+                <span>{lang === 'en' ? 'Archived' : 'Archivée'}</span>
+              </span>
+            ) : (
+              <button
+                onClick={handleOpenChapterModal}
+                className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 py-1.5 px-2.5 sm:px-3.5 rounded-xl bg-emerald-950/50 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-200 transition cursor-pointer shrink-0"
+                title={lang === 'en' ? 'Finish current chapter' : 'Terminer le chapitre en cours'}
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span className="text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                  <span className="sm:hidden">{lang === 'en' ? 'End Ch.' : 'Fin ch.'}</span>
+                  <span className="hidden sm:inline">
+                    {lang === 'en' ? 'Finish Chapter' : 'Fin du chapitre'}
+                  </span>
+                </span>
+              </button>
+            )}
           </nav>
         </>
       )}

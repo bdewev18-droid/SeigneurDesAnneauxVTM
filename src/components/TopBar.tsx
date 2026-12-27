@@ -9,8 +9,6 @@ import {
   AlertTriangle,
   Copy,
   Check,
-  CheckCircle2,
-  Trophy,
 } from 'lucide-react';
 import { GameSession } from '../types/game';
 import { CloudSyncResult, isSupabaseConfigured, signInWithGoogle, signOutGoogle } from '../lib/supabase';
@@ -47,7 +45,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   view,
   onGoHome,
   session,
-  onCompleteChapter,
   user,
   syncStatus,
   lastSyncResult,
@@ -59,8 +56,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [copiedSql, setCopiedSql] = useState(false);
 
   const currentChapter = session?.chapter ?? 1;
-  const isFinalChapter = currentChapter >= TOTAL_CHAPTERS;
-  const isCompleted = session?.status === 'completed';
 
   const handleSignIn = async () => {
     try {
@@ -82,92 +77,49 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 h-14 border-b border-amber-500/20 bg-[#0d100d]/95 backdrop-blur-md px-2 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-2">
-        {/* Left: Brand & Back Home */}
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <button
-            onClick={onGoHome}
-            className="flex items-center gap-1.5 sm:gap-2 px-1 sm:px-2 py-1 rounded-lg hover:bg-amber-500/10 transition text-left min-w-0 cursor-pointer shrink-0"
-            title={lang === 'en' ? 'Back to Home' : "Retour à l'accueil"}
-          >
-            {view === 'board' ? (
-              <>
-                <img
-                  src="./favicon.png"
-                  alt="Terre du Milieu"
-                  className="sm:hidden h-8 w-8 rounded-lg border border-amber-500/40 object-cover shrink-0"
-                />
-                <img
-                  src="./assets/logo-lotr.webp"
-                  alt="The Lord of the Rings: Journeys in Middle-earth"
-                  className="hidden sm:block h-10 w-auto object-contain shrink-0 drop-shadow-[0_1px_6px_rgba(245,185,66,0.35)]"
-                />
-              </>
-            ) : (
+      <header className="sticky top-0 z-40 h-14 border-b border-amber-500/20 bg-[#0d100d]/95 backdrop-blur-md px-2 sm:px-4 flex items-center justify-between gap-2">
+        {/* Left: Home button only in board view; Brand logo in home view */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {view === 'board' ? (
+            <button
+              onClick={onGoHome}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-stone-700/80 bg-stone-900/70 text-stone-200 hover:text-amber-200 hover:border-amber-500/50 text-xs font-semibold transition cursor-pointer shrink-0"
+              title={lang === 'en' ? 'Home & Stories' : 'Accueil & Histoires'}
+            >
+              <Home className="w-4 h-4 text-amber-300" />
+              <span className="hidden sm:inline">{lang === 'en' ? 'Home' : 'Accueil'}</span>
+            </button>
+          ) : (
+            <button
+              onClick={onGoHome}
+              className="flex items-center gap-2 px-1 sm:px-2 py-1 rounded-lg hover:bg-amber-500/10 transition text-left cursor-pointer shrink-0"
+              title={lang === 'en' ? 'Back to Home' : "Retour à l'accueil"}
+            >
               <img
                 src="./assets/logo-lotr.webp"
                 alt="The Lord of the Rings: Journeys in Middle-earth"
                 className="h-9 sm:h-10 w-auto object-contain shrink-0 drop-shadow-[0_1px_6px_rgba(245,185,66,0.35)]"
               />
-            )}
-            {view === 'board' && session && (
-              <div className="leading-tight min-w-0 hidden md:block border-l border-amber-500/25 pl-2">
-                <div className="text-[11px] font-semibold text-amber-200 truncate max-w-[180px]">
-                  {session.campaignName}
-                </div>
-                <div className="text-[10px] text-stone-400">
-                  {lang === 'en' ? 'Chapter' : 'Chapitre'} {currentChapter}/{TOTAL_CHAPTERS}
-                </div>
-              </div>
-            )}
-          </button>
-
-          {view === 'board' && (
-            <button
-              onClick={onGoHome}
-              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-stone-700/70 text-stone-300 hover:text-amber-200 hover:border-amber-500/40 text-xs transition shrink-0"
-              title={lang === 'en' ? 'Home & Stories' : 'Accueil & Histoires'}
-            >
-              <Home className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">{lang === 'en' ? 'Home' : 'Accueil'}</span>
             </button>
           )}
         </div>
 
-        {/* Center: Chapter Progress + "Terminer le chapitre" button (Board view only) */}
-        {view === 'board' && session && onCompleteChapter && (
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-lg bg-stone-900/90 border border-stone-700/80 text-xs text-stone-200">
-              <span className="font-display font-bold text-amber-200">
+        {/* Center (Board view only): Official Logo + Story Title + Single Chapter X/12 */}
+        {view === 'board' && session && (
+          <div className="flex items-center justify-center gap-2.5 min-w-0 flex-1 px-1">
+            <img
+              src="./assets/logo-lotr.webp"
+              alt="The Lord of the Rings: Journeys in Middle-earth"
+              className="hidden md:block h-9 w-auto object-contain shrink-0 drop-shadow-[0_1px_6px_rgba(245,185,66,0.35)]"
+            />
+            <div className="leading-tight min-w-0 text-center md:text-left md:border-l md:border-amber-500/25 md:pl-2.5">
+              <div className="text-xs sm:text-sm font-display font-bold text-amber-200 truncate max-w-[160px] sm:max-w-[260px]">
+                {session.campaignName}
+              </div>
+              <div className="text-[10px] sm:text-[11px] text-stone-400 font-semibold">
                 {lang === 'en' ? 'Chapter' : 'Chapitre'} {currentChapter}/{TOTAL_CHAPTERS}
-              </span>
+              </div>
             </div>
-            {isCompleted ? (
-              <span className="inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-500/45 text-emerald-200 text-[11px] sm:text-xs font-semibold whitespace-nowrap">
-                <Trophy className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{lang === 'en' ? 'Story Completed' : 'Victoire • Terminée'}</span>
-                <span className="sm:hidden">Terminée</span>
-              </span>
-            ) : session.status === 'archived' ? (
-              <span className="inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-red-950/60 border border-red-500/45 text-red-200 text-[11px] sm:text-xs font-semibold whitespace-nowrap">
-                <span>{lang === 'en' ? 'Archived (Defeat)' : 'Archivée (Défaite)'}</span>
-              </span>
-            ) : (
-              <button
-                onClick={onCompleteChapter}
-                className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-400/55 text-amber-100 text-[11px] sm:text-xs font-semibold transition cursor-pointer whitespace-nowrap"
-              >
-                {isFinalChapter ? (
-                  <Trophy className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                ) : (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                )}
-                <span className="hidden sm:inline">
-                  {lang === 'en' ? 'Chapter Finished' : 'Chapitre terminé'}
-                </span>
-                <span className="sm:hidden">Ch.{currentChapter}/{TOTAL_CHAPTERS}</span>
-              </button>
-            )}
           </div>
         )}
 

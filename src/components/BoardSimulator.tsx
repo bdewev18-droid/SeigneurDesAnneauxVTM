@@ -3,23 +3,17 @@ import {
   ZoomIn,
   ZoomOut,
   Maximize2,
-  Grid,
   Lock,
   Unlock,
   RotateCw,
-  FlipHorizontal,
   Trash2,
   Search,
   Map as MapIcon,
-  Swords,
   Shield,
   Skull,
-  Image as ImageIcon,
-  Upload,
   PanelLeftClose,
   PanelLeftOpen,
   Crown,
-  Magnet,
   Plus,
   Minus,
   Eye,
@@ -57,13 +51,7 @@ import { Board3DView } from './Board3DView';
 import { ENEMY_CATALOG, INTERACTION_TOKENS, TERRAIN_TOKENS } from '../data/tokens';
 import { EXPANSIONS } from '../data/expansions';
 import { uid } from '../lib/gameFactory';
-import {
-  deleteTileAsset,
-  fileToDataUrl,
-  getAllTileAssets,
-  inferTileKeyFromFilename,
-  saveTileAsset,
-} from '../lib/assetStore';
+import { getAllTileAssets } from '../lib/assetStore';
 
 interface BoardSimulatorProps {
   session: GameSession;
@@ -71,7 +59,7 @@ interface BoardSimulatorProps {
   compact?: boolean;
 }
 
-type PaletteTab = 'tiles' | 'enemies' | 'tokens' | 'scans';
+type PaletteTab = 'tiles' | 'enemies' | 'tokens';
 
 type DragState =
   | { kind: 'pan'; startClientX: number; startClientY: number; startPanX: number; startPanY: number }
@@ -108,10 +96,17 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const [returnTo3DAfterPlacement, setReturnTo3DAfterPlacement] = useState(false);
 
   const [customAssets, setCustomAssets] = useState<Record<string, CustomTileAsset>>({});
-  const [manualScanKey, setManualScanKey] = useState('100A');
   const [customEnemyName, setCustomEnemyName] = useState('');
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const pinchRef = useRef<{
+    startDist: number;
+    startZoom: number;
+    startPanX: number;
+    startPanY: number;
+    worldMidX: number;
+    worldMidY: number;
+  } | null>(null);
 
   useEffect(() => {
     getAllTileAssets().then(setCustomAssets);
@@ -179,10 +174,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       if (selectedTileUid) {
         if (e.key.toLowerCase() === 'r') {
           e.preventDefault();
-          rotateTile(selectedTileUid, e.shiftKey ? -60 : 60);
-        } else if (e.key.toLowerCase() === 'f') {
-          e.preventDefault();
-          flipTile(selectedTileUid);
+          rotateTile(selectedTileUid, e.shiftKey ? -10 : 60);
         } else if (e.key === 'Delete' || e.key === 'Backspace') {
           e.preventDefault();
           removeTile(selectedTileUid);
@@ -220,6 +212,17 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   };
 
   const confirmTilePlacement = () => {
+    // Freeze (lock) all validated tiles so they won't accidentally move when panning/zooming on mobile!
+    if (pendingPlacementUids.length > 0) {
+      const toLock = new Set(pendingPlacementUids);
+      updateActiveLayer(
+        (layer) => ({
+          ...layer,
+          tiles: layer.tiles.map((t) => (toLock.has(t.uid) ? { ...t, locked: true } : t)),
+        }),
+        false
+      );
+    }
     setPendingPlacementUids([]);
     if (returnTo3DAfterPlacement && !lock2D) {
       setIs3D(true);
@@ -307,6 +310,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     const rawGridX = (pos.x - tileW / 2) / CELL_SIZE;
     const rawGridY = (pos.y - tileH / 2) / CELL_SIZE;
 
+    const keyAdded = `${code}${side}`.toUpperCase();
     const draftTile: PlacedTile = {
       uid: uid(),
       code,
@@ -315,13 +319,13 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       gridY: Number(rawGridY.toFixed(3)),
       rotation: 0,
       locked: false,
-      // New tiles added in 3D / placement mode arrive in Fog of War with their waving Exploration Flag!
-      explored: isBatchPlacement ? false : true,
+      // Every newly added tile starts unexplored (Fog of War) by default!
+      explored: false,
+      darkness: Boolean(SPECIAL_TILES_MANIFEST[keyAdded]?.defaultDarkness),
     };
 
-    const snapped = board.snapToGrid
-      ? computeMagneticEdgeSnap(draftTile, draftTile.gridX, draftTile.gridY, activeLayer.tiles)
-      : { gridX: draftTile.gridX, gridY: draftTile.gridY, snapped: false };
+    // Magnetic edge-to-edge snapping is always active
+    const snapped = computeMagneticEdgeSnap(draftTile, draftTile.gridX, draftTile.gridY, activeLayer.tiles);
 
     const newTile: PlacedTile = {
       ...draftTile,
@@ -373,22 +377,6 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     }
   };
 
-  const flipTile = (tileUid: string) => {
-    updateActiveLayer((layer) => ({
-      ...layer,
-      tiles: layer.tiles.map((t) => {
-        if (t.uid !== tileUid) return t;
-        const nextSide = t.side === 'A' ? 'B' : 'A';
-        const nextKey = `${t.code}${nextSide}`.toUpperCase();
-        return {
-          ...t,
-          side: nextSide,
-          darkness: Boolean(SPECIAL_TILES_MANIFEST[nextKey]?.defaultDarkness),
-        };
-      }),
-    }));
-  };
-
   const toggleTileLock = (tileUid: string) => {
     updateActiveLayer((layer) => ({
       ...layer,
@@ -419,12 +407,10 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
   const nudgeTile = (tileUid: string, dxGrid: number, dyGrid: number) => {
     const movingTile = activeLayer.tiles.find((t) => t.uid === tileUid);
-    if (!movingTile || board.lockAllTiles || movingTile.locked) return;
+    if (!movingTile || movingTile.locked) return;
     const rawX = movingTile.gridX + dxGrid;
     const rawY = movingTile.gridY + dyGrid;
-    const snap = board.snapToGrid
-      ? computeMagneticEdgeSnap(movingTile, rawX, rawY, activeLayer.tiles)
-      : { gridX: Number(rawX.toFixed(3)), gridY: Number(rawY.toFixed(3)), snapped: false };
+    const snap = computeMagneticEdgeSnap(movingTile, rawX, rawY, activeLayer.tiles);
     updateActiveLayer((layer) => ({
       ...layer,
       tiles: layer.tiles.map((t) =>
@@ -508,6 +494,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
   // Pointer dragging (mouse + touch)
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pinchRef.current) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     setSelectedTileUid(null);
     setSelectedTokenUid(null);
@@ -521,11 +508,22 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   };
 
   const handleTilePointerDown = (e: React.PointerEvent, tile: PlacedTile) => {
+    if (pinchRef.current) return;
     e.stopPropagation();
     e.preventDefault();
     setSelectedTileUid(tile.uid);
     setSelectedTokenUid(null);
-    if (board.lockAllTiles || tile.locked) return;
+    // If tile is locked (frozen after placement), dragging on it pans the map cleanly instead of moving the tile!
+    if (tile.locked) {
+      setDragState({
+        kind: 'pan',
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startPanX: pan.x,
+        startPanY: pan.y,
+      });
+      return;
+    }
     pushHistorySnapshot(board);
     setDragState({
       kind: 'tile',
@@ -572,7 +570,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         let nextGridX = Number(rawGridX.toFixed(3));
         let nextGridY = Number(rawGridY.toFixed(3));
 
-        if (movingTile && board.snapToGrid) {
+        if (movingTile) {
           const snap = computeMagneticEdgeSnap(movingTile, rawGridX, rawGridY, activeLayer.tiles);
           nextGridX = snap.gridX;
           nextGridY = snap.gridY;
@@ -646,37 +644,53 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
     const delta = e.deltaY > 0 ? -0.08 : 0.08;
-    setZoom((z) => Math.min(1.8, Math.max(0.35, Number((z + delta).toFixed(2)))));
+    setZoom((z) => Math.min(1.8, Math.max(0.2, Number((z + delta).toFixed(2)))));
   };
 
-  const handleUploadScans = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const updated = { ...customAssets };
-    let importedCount = 0;
-
-    for (const file of Array.from(files)) {
-      const inferred = inferTileKeyFromFilename(file.name) || (files.length === 1 ? manualScanKey.toUpperCase() : null);
-      if (!inferred) continue;
-      const dataUrl = await fileToDataUrl(file);
-      const asset: CustomTileAsset = { key: inferred, dataUrl };
-      await saveTileAsset(asset);
-      updated[inferred] = asset;
-      importedCount++;
-    }
-
-    setCustomAssets(updated);
-    if (importedCount === 0) {
-      alert('Nommez vos fichiers avec le code tuile (ex: 201A.png, 100B.webp, C1A.jpg) pour l’association automatique.');
+  // Mobile 2-finger pinch-to-zoom on 2D canvas (prevents dragging tiles while zooming)
+  const handleCanvasTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2) {
+      setDragState(null);
+      setActiveSnapSeam(null);
+      const t1 = e.touches[0];
+      const t2 = e.touches[1];
+      const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const rect = canvasRef.current?.getBoundingClientRect();
+      const midX = (t1.clientX + t2.clientX) / 2 - (rect?.left ?? 0);
+      const midY = (t1.clientY + t2.clientY) / 2 - (rect?.top ?? 0);
+      pinchRef.current = {
+        startDist: Math.max(10, dist),
+        startZoom: zoom,
+        startPanX: pan.x,
+        startPanY: pan.y,
+        worldMidX: (midX - pan.x) / zoom,
+        worldMidY: (midY - pan.y) / zoom,
+      };
     }
   };
 
-  const handleRemoveScan = async (key: string) => {
-    await deleteTileAsset(key);
-    setCustomAssets((prev) => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
+  const handleCanvasTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && pinchRef.current) {
+      const t1 = e.touches[0];
+      const t2 = e.touches[1];
+      const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const scale = dist / pinchRef.current.startDist;
+      const nextZoom = Math.min(1.8, Math.max(0.2, Number((pinchRef.current.startZoom * scale).toFixed(3))));
+      const rect = canvasRef.current?.getBoundingClientRect();
+      const midX = (t1.clientX + t2.clientX) / 2 - (rect?.left ?? 0);
+      const midY = (t1.clientY + t2.clientY) / 2 - (rect?.top ?? 0);
+      setZoom(nextZoom);
+      setPan({
+        x: midX - pinchRef.current.worldMidX * nextZoom,
+        y: midY - pinchRef.current.worldMidY * nextZoom,
+      });
+    }
+  };
+
+  const handleCanvasTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length < 2) {
+      pinchRef.current = null;
+    }
   };
 
   const filteredTiles = useMemo(() => {
@@ -786,12 +800,11 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
           />
           <aside className="fixed md:static top-14 bottom-0 left-0 z-40 md:z-20 w-[84vw] max-w-[320px] md:w-80 shrink-0 md:h-full min-h-0 border-r border-amber-500/20 bg-[#121612]/98 flex flex-col shadow-2xl md:shadow-none">
           {/* Palette Tabs */}
-          <div className="grid grid-cols-4 border-b border-stone-800 bg-stone-950/60 p-1 gap-1">
+          <div className="grid grid-cols-3 border-b border-stone-800 bg-stone-950/60 p-1 gap-1">
             {[
               { id: 'tiles', label: 'Tuiles', icon: MapIcon },
               { id: 'enemies', label: 'Ennemis', icon: Skull },
               { id: 'tokens', label: 'Pions', icon: Shield },
-              { id: 'scans', label: 'Scans', icon: ImageIcon },
             ].map((tab) => {
               const Icon = tab.icon;
               return (
@@ -1150,69 +1163,6 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 </div>
               </div>
             )}
-
-            {/* SCANS TAB */}
-            {paletteTab === 'scans' && (
-              <div className="space-y-3">
-                <div className="p-3 rounded-xl bg-amber-950/25 border border-amber-500/30 text-xs text-stone-300 space-y-2">
-                  <div className="font-semibold text-amber-200">Importer vos scans de tuiles</div>
-                  <p className="text-[11px] text-stone-400 leading-relaxed">
-                    Sélectionnez un ou plusieurs scans (PNG/WebP/JPG). Si le fichier contient le code (ex:{' '}
-                    <code>201A.png</code>, <code>100B.webp</code>), il est associé automatiquement à la tuile !
-                  </p>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-stone-400">Code si 1 fichier :</span>
-                    <input
-                      value={manualScanKey}
-                      onChange={(e) => setManualScanKey(e.target.value.toUpperCase())}
-                      className="w-20 px-2 py-1 rounded bg-stone-900 border border-stone-700 text-xs text-amber-200 uppercase"
-                      placeholder="201A"
-                    />
-                  </div>
-                  <label className="flex items-center justify-center gap-2 w-full py-2 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 border border-amber-500/50 text-amber-100 font-semibold cursor-pointer transition">
-                    <Upload className="w-4 h-4" />
-                    Choisir des images de tuiles
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={(e) => handleUploadScans(e.target.files)}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-
-                <div className="text-[11px] text-stone-400 font-semibold">
-                  Scans enregistrés ({Object.keys(customAssets).length})
-                </div>
-                {Object.keys(customAssets).length === 0 ? (
-                  <div className="text-xs text-stone-500 text-center py-6 border border-dashed border-stone-800 rounded-xl">
-                    Aucun scan importé. Le rendu vectoriel Terre du Milieu est utilisé par défaut.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    {Object.values(customAssets).map((asset) => (
-                      <div
-                        key={asset.key}
-                        className="rounded-lg bg-stone-900 border border-stone-800 overflow-hidden relative group"
-                      >
-                        <img src={asset.dataUrl} alt={asset.key} className="w-full h-20 object-cover" />
-                        <div className="px-2 py-1 flex items-center justify-between text-[11px] font-bold text-amber-200">
-                          <span>{asset.key}</span>
-                          <button
-                            onClick={() => handleRemoveScan(asset.key)}
-                            className="text-stone-400 hover:text-red-400"
-                            title="Supprimer ce scan"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </aside>
 
@@ -1327,27 +1277,6 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             >
               {paletteOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
             </button>
-
-            {/* Active Chapter Mode Badge (locked per chapter — chosen at chapter start!) */}
-            <div
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold shadow-lg shrink-0 whitespace-nowrap ${
-                board.activeMap === 'journey'
-                  ? 'bg-amber-950/90 border-amber-500/45 text-amber-100'
-                  : 'bg-red-950/90 border-red-500/45 text-red-100'
-              }`}
-            >
-              {board.activeMap === 'journey' ? (
-                <>
-                  <MapIcon className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                  <span>Voyage ({board.journey.tiles.length})</span>
-                </>
-              ) : (
-                <>
-                  <Swords className="w-3.5 h-3.5 text-red-300 shrink-0" />
-                  <span>Combat ({board.battle.tiles.length})</span>
-                </>
-              )}
-            </div>
             {/* Switch 2D Flat <-> 2D Locked <-> 3D Living Diorama */}
             <div className="flex items-center bg-stone-950/90 border border-amber-500/35 rounded-xl p-0.5 sm:p-1 shadow-lg shrink-0">
               <button
@@ -1418,71 +1347,35 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             </button>
           </div>
 
-          {/* Right Toolbar: Grid / Snap / Lock / Zoom (hidden on mobile in 3D so zero overlap!) */}
-          <div
-            className={`${
-              is3D ? 'hidden md:flex' : 'flex'
-            } items-center gap-0.5 sm:gap-1 bg-stone-950/90 border border-amber-500/30 rounded-xl p-0.5 sm:p-1 shadow-lg pointer-events-auto shrink-0`}
-          >
-            <button
-              onClick={() =>
-                onUpdateSession((s) => ({ ...s, board: { ...s.board, showGrid: !s.board.showGrid } }))
-              }
-              className={`p-1.5 rounded-lg transition ${
-                board.showGrid ? 'bg-amber-600/25 text-amber-200' : 'text-stone-400 hover:text-stone-200'
-              }`}
-              title="Afficher / masquer la grille"
-            >
-              <Grid className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() =>
-                onUpdateSession((s) => ({ ...s, board: { ...s.board, snapToGrid: !s.board.snapToGrid } }))
-              }
-              className={`p-1.5 rounded-lg transition ${
-                board.snapToGrid ? 'bg-amber-600/25 text-amber-200' : 'text-stone-400 hover:text-stone-200'
-              }`}
-              title="Aimantation arête-à-arête (emboîtement magnétique)"
-            >
-              <Magnet className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() =>
-                onUpdateSession((s) => ({ ...s, board: { ...s.board, lockAllTiles: !s.board.lockAllTiles } }))
-              }
-              className={`p-1.5 rounded-lg transition ${
-                board.lockAllTiles ? 'bg-red-600/30 text-red-200' : 'text-stone-400 hover:text-stone-200'
-              }`}
-              title={board.lockAllTiles ? 'Déverrouiller les tuiles' : 'Verrouiller toutes les tuiles'}
-            >
-              {board.lockAllTiles ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
-            </button>
-            <div className="w-px h-5 bg-stone-800 mx-0.5" />
-            <button
-              onClick={() => setZoom((z) => Math.max(0.2, Number((z - 0.1).toFixed(2))))}
-              className="p-1.5 rounded-lg text-stone-300 hover:bg-stone-800"
-              title="Dézoomer"
-            >
-              <ZoomOut className="w-4 h-4" />
-            </button>
-            <span className="text-[11px] font-mono text-stone-300 min-w-[34px] text-center">
-              {Math.round(zoom * 100)}%
-            </span>
-            <button
-              onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.1).toFixed(2))))}
-              className="p-1.5 rounded-lg text-stone-300 hover:bg-stone-800"
-              title="Zoomer"
-            >
-              <ZoomIn className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => fit2DViewportForPlacement(activeLayer.tiles)}
-              className="p-1.5 rounded-lg text-stone-300 hover:bg-stone-800"
-              title="Recentrer la vue"
-            >
-              <Maximize2 className="w-4 h-4" />
-            </button>
-          </div>
+          {/* Right Toolbar: 2D Zoom & Recenter ONLY (hidden in 3D) */}
+          {!is3D && (
+            <div className="flex items-center gap-0.5 sm:gap-1 bg-stone-950/90 border border-amber-500/30 rounded-xl p-0.5 sm:p-1 shadow-lg pointer-events-auto shrink-0">
+              <button
+                onClick={() => setZoom((z) => Math.max(0.2, Number((z - 0.1).toFixed(2))))}
+                className="p-1.5 rounded-lg text-stone-300 hover:bg-stone-800"
+                title="Dézoomer"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+              <span className="text-[11px] font-mono text-stone-300 min-w-[34px] text-center">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.1).toFixed(2))))}
+                className="p-1.5 rounded-lg text-stone-300 hover:bg-stone-800"
+                title="Zoomer"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => fit2DViewportForPlacement(activeLayer.tiles)}
+                className="p-1.5 rounded-lg text-stone-300 hover:bg-stone-800"
+                title="Recentrer la vue"
+              >
+                <Maximize2 className="w-4 h-4" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* 3D Living Diorama OR 2D Flat Board Canvas */}
@@ -1529,6 +1422,10 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         <div
           ref={canvasRef}
           onPointerDown={handleCanvasPointerDown}
+          onTouchStart={handleCanvasTouchStart}
+          onTouchMove={handleCanvasTouchMove}
+          onTouchEnd={handleCanvasTouchEnd}
+          onTouchCancel={handleCanvasTouchEnd}
           onDragOver={handleCanvasDragOver}
           onDragLeave={handleCanvasDragLeave}
           onDrop={handleCanvasDrop}
@@ -1981,6 +1878,10 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 <div className="w-px h-5 bg-stone-700" />
                 <button
                   onClick={() => {
+                    // Unlock tile so the player can immediately drag it in 2D, then Validate re-freezes it!
+                    if (selectedTile.locked) {
+                      toggleTileLock(selectedTile.uid);
+                    }
                     const dims = getTileWorldDimensions(selectedTile.code, selectedTile.side);
                     enter2DPlacementMode(
                       selectedTile.gridX * CELL_SIZE + (dims ? dims.width / 2 : CELL_SIZE),
@@ -1998,43 +1899,22 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             <div className="w-px h-5 bg-stone-700" />
             <div className="flex items-center gap-1">
               <button
-                onClick={() => rotateTile(selectedTile.uid, -60)}
-                className="px-2 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-xs text-stone-100 transition"
-                title="Pivoter -60° (Shift+R)"
+                onClick={() => rotateTile(selectedTile.uid, -10)}
+                className="px-2 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-xs text-stone-100 transition cursor-pointer"
+                title="Pivoter -10°"
               >
-                -60°
+                -10°
               </button>
               <button
-                onClick={() => rotateTile(selectedTile.uid, -5)}
-                className="px-1.5 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-700 text-[11px] text-stone-300 transition"
-                title="Ajuster -5°"
+                onClick={() => rotateTile(selectedTile.uid, 10)}
+                className="px-2 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-xs text-stone-100 transition cursor-pointer"
+                title="Pivoter +10°"
               >
-                -5°
-              </button>
-              <button
-                onClick={() => rotateTile(selectedTile.uid, -1)}
-                className="px-1.5 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-700 text-[11px] text-stone-300 transition"
-                title="Ajuster -1°"
-              >
-                -1°
-              </button>
-              <button
-                onClick={() => rotateTile(selectedTile.uid, 1)}
-                className="px-1.5 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-700 text-[11px] text-stone-300 transition"
-                title="Ajuster +1°"
-              >
-                +1°
-              </button>
-              <button
-                onClick={() => rotateTile(selectedTile.uid, 5)}
-                className="px-1.5 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-700 text-[11px] text-stone-300 transition"
-                title="Ajuster +5°"
-              >
-                +5°
+                +10°
               </button>
               <button
                 onClick={() => rotateTile(selectedTile.uid, 60)}
-                className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-xs text-stone-100 transition"
+                className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-xs text-stone-100 transition cursor-pointer"
                 title="Pivoter +60° (R)"
               >
                 <RotateCw className="w-3.5 h-3.5" />
@@ -2042,16 +1922,8 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
               </button>
             </div>
             <button
-              onClick={() => flipTile(selectedTile.uid)}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-xs text-stone-100 transition"
-              title="Retourner A/B (F)"
-            >
-              <FlipHorizontal className="w-3.5 h-3.5" />
-              Face {selectedTile.side === 'A' ? 'B' : 'A'}
-            </button>
-            <button
               onClick={() => toggleTileExplored(selectedTile.uid)}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs transition ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer ${
                 selectedTile.explored === false
                   ? 'bg-stone-700/80 text-stone-200 border border-stone-500/60'
                   : 'bg-emerald-950/60 text-emerald-200 border border-emerald-500/40'
@@ -2080,15 +1952,33 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 </button>
               );
             })()}
-            <button
-              onClick={() => toggleTileLock(selectedTile.uid)}
-              className={`p-1.5 rounded-lg transition ${
-                selectedTile.locked ? 'bg-amber-600/30 text-amber-200' : 'bg-stone-800 text-stone-300'
-              }`}
-              title="Verrouiller cette tuile"
-            >
-              {selectedTile.locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-            </button>
+            {!is3D && (
+              <button
+                onClick={() => toggleTileLock(selectedTile.uid)}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+                  selectedTile.locked
+                    ? 'bg-amber-600/30 hover:bg-amber-600/45 text-amber-100 border border-amber-400/50'
+                    : 'bg-emerald-900/50 hover:bg-emerald-800/60 text-emerald-100 border border-emerald-500/45'
+                }`}
+                title={
+                  selectedTile.locked
+                    ? 'Tuile figée — cliquer pour la déverrouiller et la déplacer'
+                    : 'Tuile déplaçable — cliquer pour la figer'
+                }
+              >
+                {selectedTile.locked ? (
+                  <>
+                    <Unlock className="w-3.5 h-3.5" />
+                    <span>Déplacer</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Figer</span>
+                  </>
+                )}
+              </button>
+            )}
             <button
               onClick={() => removeTile(selectedTile.uid)}
               className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-800/70 text-red-200 transition"

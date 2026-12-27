@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { RotateCcw, RotateCw } from 'lucide-react';
 import { BoardLayerState, PlacedTile, PlacedToken } from '../types/game';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
 import { TILES_3D_MANIFEST, SceneryProp } from '../data/tiles3dManifest';
@@ -1986,23 +1985,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     }
   };
 
-  const handleResetCamera = () => {
-    if (!cameraRef.current || !controlsRef.current) return;
-    const t = controlsRef.current.target;
-    const dist = 18.5;
-    cameraRef.current.position.set(t.x - dist * 0.24, dist * 0.72, t.z + dist * 0.65);
-    controlsRef.current.update();
-  };
-
-  const handleOrbitStep = (angleDeg: number) => {
-    if (!cameraRef.current || !controlsRef.current) return;
-    const t = controlsRef.current.target;
-    const offset = cameraRef.current.position.clone().sub(t);
-    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), (angleDeg * Math.PI) / 180);
-    cameraRef.current.position.copy(t).add(offset);
-    controlsRef.current.update();
-  };
-
   return (
     <div
       onDragOver={handleDragOver}
@@ -2014,37 +1996,11 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     >
       <div ref={mountRef} className="w-full h-full" />
 
-      {/* Compact Top-Right 3D Camera Controls */}
-      <div className="absolute top-14 sm:top-16 right-2.5 sm:right-3 z-20 flex flex-col items-end gap-1.5">
-        {walkingStatus && (
-          <div className="px-3 py-1 rounded-lg bg-black/80 border border-amber-400/50 text-xs text-amber-200 font-semibold">
-            {walkingStatus}
-          </div>
-        )}
-        <div className="flex items-center gap-1 sm:gap-1.5">
-          <button
-            onClick={() => handleOrbitStep(-45)}
-            className="p-2 rounded-xl bg-stone-950/90 hover:bg-stone-800 border border-amber-500/30 text-stone-200 shadow-lg transition cursor-pointer"
-            title="Tourner la caméra à gauche (-45°)"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => handleOrbitStep(45)}
-            className="p-2 rounded-xl bg-stone-950/90 hover:bg-stone-800 border border-amber-500/30 text-stone-200 shadow-lg transition cursor-pointer"
-            title="Tourner la caméra à droite (+45°)"
-          >
-            <RotateCw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={handleResetCamera}
-            className="px-2 py-1.5 rounded-xl bg-stone-950/90 hover:bg-stone-800 border border-amber-500/30 text-stone-300 text-[11px] font-semibold shadow-lg transition cursor-pointer"
-            title="Recentrer la caméra par défaut"
-          >
-            Reset
-          </button>
+      {walkingStatus && (
+        <div className="absolute top-14 sm:top-16 right-2.5 sm:right-3 z-20 px-3 py-1.5 rounded-lg bg-black/85 border border-amber-400/50 text-xs text-amber-200 font-semibold shadow-lg">
+          {walkingStatus}
         </div>
-      </div>
+      )}
     </div>
   );
 };
