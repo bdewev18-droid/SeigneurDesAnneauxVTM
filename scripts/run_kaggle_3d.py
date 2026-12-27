@@ -239,14 +239,29 @@ def ensure_deps_healthy():
         r = subprocess.run([sys.executable, '-c', f'import {mod}'], capture_output=True)
         if r.returncode != 0:
             missing.append(pkg)
-    if not missing:
-        return
-    print(f'🔧 Installation des modules manquants : {missing}', flush=True)
-    subprocess.run(
-        [sys.executable, '-m', 'pip', 'install', '-q', '--ignore-installed', '--no-cache-dir', *missing, 'numpy==2.1.3'],
-        check=False,
-    )
-    print('✅ Dépendances prêtes !', flush=True)
+    if missing:
+        print(f'🔧 Installation des modules manquants : {missing}', flush=True)
+        subprocess.run(
+            [sys.executable, '-m', 'pip', 'install', '-q', '--ignore-installed', '--no-cache-dir', *missing, 'numpy==2.1.3'],
+            check=False,
+        )
+
+    # Compiler automatiquement custom_rasterizer / mesh_processor si manquants (indispensable pour Passe 2)
+    cr_chk = subprocess.run([sys.executable, '-c', 'import custom_rasterizer'], capture_output=True)
+    if cr_chk.returncode != 0:
+        cr_dir = os.path.join(HY3D_DIR, 'hy3dgen', 'texgen', 'custom_rasterizer')
+        if os.path.isdir(cr_dir):
+            print('🔧 Compilation automatique de custom_rasterizer (~25s)...', flush=True)
+            subprocess.run([sys.executable, 'setup.py', 'install'], cwd=cr_dir, check=False)
+
+    mp_chk = subprocess.run([sys.executable, '-c', 'import mesh_processor'], capture_output=True)
+    if mp_chk.returncode != 0:
+        mp_dir = os.path.join(HY3D_DIR, 'hy3dgen', 'texgen', 'differentiable_renderer')
+        if os.path.isdir(mp_dir):
+            print('🔧 Compilation automatique de mesh_processor (~10s)...', flush=True)
+            subprocess.run([sys.executable, 'setup.py', 'install'], cwd=mp_dir, check=False)
+
+    print('✅ Dépendances & rasterizer 360° prêts !', flush=True)
 
 
 if __name__ == '__main__':
