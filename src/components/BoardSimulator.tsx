@@ -39,7 +39,7 @@ import {
 } from '../types/game';
 import { BIOME_STYLES, getRotatedCells, getTileTemplate, TILE_CATALOG } from '../data/tiles';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
-import { SPECIAL_TILES_MANIFEST } from '../data/specialTilesManifest';
+import { SPECIAL_TILES_MANIFEST, getEffectiveTileZoneEffects } from '../data/specialTilesManifest';
 import { getHeroTemplate } from '../data/heroes';
 import {
   CELL_SIZE,
@@ -94,6 +94,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const [historyStack, setHistoryStack] = useState<BoardState[]>([]);
   const [pendingPlacementUids, setPendingPlacementUids] = useState<string[]>([]);
   const [returnTo3DAfterPlacement, setReturnTo3DAfterPlacement] = useState(false);
+  const [pendingZoneEffect, setPendingZoneEffect] = useState<'darkness' | 'difficult' | null>(null);
 
   const [customAssets, setCustomAssets] = useState<Record<string, CustomTileAsset>>({});
   const [customEnemyName, setCustomEnemyName] = useState('');
@@ -394,26 +395,30 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     }));
   };
 
-  const toggleTileDarkness = (tileUid: string) => {
+  const toggleTileZoneEffect = (
+    tileUid: string,
+    kind: 'darkness' | 'difficult',
+    u: number,
+    v: number
+  ) => {
     updateActiveLayer((layer) => ({
       ...layer,
       tiles: layer.tiles.map((t) => {
         if (t.uid !== tileUid) return t;
-        const key = `${t.code}${t.side}`.toUpperCase();
-        const current = t.darkness ?? Boolean(SPECIAL_TILES_MANIFEST[key]?.defaultDarkness);
-        return { ...t, darkness: !current };
-      }),
-    }));
-  };
-
-  const toggleTileDifficult = (tileUid: string) => {
-    updateActiveLayer((layer) => ({
-      ...layer,
-      tiles: layer.tiles.map((t) => {
-        if (t.uid !== tileUid) return t;
-        const key = `${t.code}${t.side}`.toUpperCase();
-        const current = t.difficultTerrain ?? Boolean(SPECIAL_TILES_MANIFEST[key]?.defaultDifficult);
-        return { ...t, difficultTerrain: !current };
+        const current = getEffectiveTileZoneEffects(t);
+        const nearIdx = current.findIndex(
+          (ze) => ze.kind === kind && Math.hypot(ze.u - u, ze.v - v) < 0.16
+        );
+        const nextEffects =
+          nearIdx >= 0
+            ? current.filter((_, idx) => idx !== nearIdx)
+            : [...current, { uid: uid(), kind, u: Number(u.toFixed(3)), v: Number(v.toFixed(3)) }];
+        return {
+          ...t,
+          zoneEffects: nextEffects,
+          darkness: nextEffects.some((ze) => ze.kind === 'darkness'),
+          difficultTerrain: nextEffects.some((ze) => ze.kind === 'difficult'),
+        };
       }),
     }));
   };
@@ -526,6 +531,25 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
     e.preventDefault();
     setSelectedTileUid(tile.uid);
     setSelectedTokenUid(null);
+
+    // If user is in per-zone Darkness / Difficult Terrain placement mode -> toggle right on that clicked 2D zone!
+    if (pendingZoneEffect) {
+      const dims = getTileWorldDimensions(tile.code, tile.side);
+      const w = dims ? dims.width : CELL_SIZE * 2;
+      const h = dims ? dims.height : CELL_SIZE * 2;
+      const worldPt = clientToWorld(e.clientX, e.clientY);
+      const cx = tile.gridX * CELL_SIZE + w / 2;
+      const cy = tile.gridY * CELL_SIZE + h / 2;
+      const rad = (-tile.rotation * Math.PI) / 180;
+      const dx = worldPt.x - cx;
+      const dy = worldPt.y - cy;
+      const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+      const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+      const u = Math.max(0.05, Math.min(0.95, lx / w + 0.5));
+      const v = Math.max(0.05, Math.min(0.95, ly / h + 0.5));
+      toggleTileZoneEffect(tile.uid, pendingZoneEffect, u, v);
+      return;
+    }
     // If tile is locked (frozen after placement), dragging on it pans the map cleanly instead of moving the tile!
     if (tile.locked) {
       setDragState({
@@ -1432,6 +1456,8 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 }));
                 setPaletteOpen(true);
               }}
+              pendingZoneEffect={pendingZoneEffect}
+              onToggleZoneEffectAt={toggleTileZoneEffect}
               onDropBoardItem={handleDrop3DItem}
               onLoadDemoScene={handleLoad3DDemoScene}
             />
@@ -1514,8 +1540,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                   {/* Real transparent hexagonal scan (built-in from Drive or user uploaded) */}
                   {scanSrc ? (() => {
                     const special2D = SPECIAL_TILES_MANIFEST[assetKey];
-                    const isDark2D =
-                      tile.darkness ?? Boolean(special2D?.defaultDarkness);
+                    const zoneEffects2D = getEffectiveTileZoneEffects(tile);
                     const NORMALS_DEG_2D = [90, 150, 210, 270, 330, 30];
                     return (
                     <div className="w-full h-full relative">
@@ -1527,14 +1552,10 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                           filter: `${
                             tile.explored === false
                               ? 'grayscale(100%) sepia(22%) brightness(0.94) contrast(1.06) '
-                              : isDark2D
-                              ? 'brightness(0.76) hue-rotate(-14deg) saturate(1.15) '
                               : ''
                           }${
                             isSelected
                               ? 'drop-shadow(0 0 10px rgba(245, 158, 11, 0.9)) drop-shadow(0 10px 20px rgba(0, 0, 0, 0.75))'
-                              : isDark2D
-                              ? 'drop-shadow(0 0 8px rgba(168, 85, 247, 0.55)) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.75))'
                               : 'drop-shadow(0 6px 14px rgba(0, 0, 0, 0.65))'
                           }`,
                         }}
@@ -1562,23 +1583,47 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                           </div>
                         );
                       })}
-                      {/* Darkness (Ténèbres) & Difficult Terrain (Sol accidenté) badges on tile */}
-                      {tile.explored !== false && (isDark2D || (tile.difficultTerrain ?? Boolean(special2D?.defaultDifficult))) && (
-                        <div className="absolute top-1.5 right-1.5 flex flex-col items-end gap-1 pointer-events-none">
-                          {isDark2D && (
-                            <div className="px-2 py-0.5 rounded-full bg-purple-950/90 border border-purple-400/70 text-[10px] font-bold text-purple-200 shadow-lg flex items-center gap-1">
-                              <Moon className="w-3 h-3 text-purple-300" />
-                              <span>Ténèbres</span>
+                      {/* Localized per-zone Darkness (Ténèbres) & Difficult Terrain (Sol accidenté) markers in 2D */}
+                      {tile.explored !== false &&
+                        zoneEffects2D.map((ze) => {
+                          const isDarkZ = ze.kind === 'darkness';
+                          return (
+                            <div
+                              key={ze.uid}
+                              style={{
+                                left: ze.u * width,
+                                top: ze.v * height,
+                                transform: 'translate(-50%, -50%)',
+                              }}
+                              className="absolute pointer-events-none flex items-center justify-center"
+                            >
+                              <div
+                                className={`w-24 h-24 rounded-full ${
+                                  isDarkZ
+                                    ? 'bg-purple-600/25 border border-purple-400/50 shadow-[0_0_22px_rgba(168,85,247,0.45)]'
+                                    : 'bg-amber-500/20 border border-amber-400/55 shadow-[0_0_20px_rgba(245,158,11,0.4)]'
+                                }`}
+                              />
+                              <div
+                                className={`absolute px-1.5 py-0.5 rounded-full text-[9px] font-bold shadow-lg flex items-center gap-1 ${
+                                  isDarkZ
+                                    ? 'bg-purple-950/92 border border-purple-400/80 text-purple-200'
+                                    : 'bg-amber-950/92 border border-amber-400/80 text-amber-200'
+                                }`}
+                              >
+                                {isDarkZ ? (
+                                  <Moon className="w-3 h-3 text-purple-300" />
+                                ) : (
+                                  <img
+                                    src="./assets/tokens/difficult.webp"
+                                    alt=""
+                                    className="w-3.5 h-3.5 object-contain"
+                                  />
+                                )}
+                              </div>
                             </div>
-                          )}
-                          {(tile.difficultTerrain ?? Boolean(special2D?.defaultDifficult)) && (
-                            <div className="px-2 py-0.5 rounded-full bg-amber-950/90 border border-amber-400/75 text-[10px] font-bold text-amber-200 shadow-lg flex items-center gap-1">
-                              <img src="./assets/tokens/difficult.webp" alt="" className="w-3.5 h-3.5 object-contain" />
-                              <span>Sol accidenté</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
+                          );
+                        })}
                       {tile.explored === false && (
                         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                           <div className="px-2.5 py-1 rounded-full bg-black/80 border border-amber-500/45 text-[11px] font-display font-bold text-amber-200/90 shadow-lg flex items-center gap-1.5">
@@ -1873,6 +1918,33 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         </div>
         )}
 
+        {/* Top-Center Per-Zone Effect Placement Banner (works in BOTH 3D & 2D!) */}
+        {pendingZoneEffect && (
+          <div
+            className={`absolute top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 px-3.5 py-2 rounded-2xl border shadow-2xl text-xs whitespace-nowrap ${
+              pendingZoneEffect === 'darkness'
+                ? 'bg-purple-950/95 border-purple-400/70 text-purple-100'
+                : 'bg-amber-950/95 border-amber-400/70 text-amber-100'
+            }`}
+          >
+            {pendingZoneEffect === 'darkness' ? (
+              <Moon className="w-4 h-4 text-purple-300 shrink-0" />
+            ) : (
+              <img src="./assets/tokens/difficult.webp" alt="" className="w-4 h-4 object-contain shrink-0" />
+            )}
+            <span className="font-semibold">
+              Cliquez une zone de la tuile pour ajouter / retirer{' '}
+              {pendingZoneEffect === 'darkness' ? 'Ténèbres' : 'Sol accidenté'}
+            </span>
+            <button
+              onClick={() => setPendingZoneEffect(null)}
+              className="px-2.5 py-1 rounded-lg bg-stone-900/90 hover:bg-stone-800 border border-white/20 text-white font-bold text-xs cursor-pointer"
+            >
+              Terminer
+            </button>
+          </div>
+        )}
+
         {/* Top-Center 2D Placement Batch Validation Banner */}
         {!is3D && pendingPlacementUids.length > 0 && (
           <div className="absolute top-[96px] sm:top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl bg-emerald-950/95 border border-emerald-400/60 shadow-2xl text-xs text-emerald-50 whitespace-nowrap">
@@ -1976,40 +2048,48 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
               {selectedTile.explored === false ? 'Brouillard' : 'Découverte'}
             </button>
             {(() => {
-              const selKey = `${selectedTile.code}${selectedTile.side}`.toUpperCase();
-              const isDark =
-                selectedTile.darkness ?? Boolean(SPECIAL_TILES_MANIFEST[selKey]?.defaultDarkness);
-              const isDiff =
-                selectedTile.difficultTerrain ?? Boolean(SPECIAL_TILES_MANIFEST[selKey]?.defaultDifficult);
+              const effs = getEffectiveTileZoneEffects(selectedTile);
+              const darkCount = effs.filter((z) => z.kind === 'darkness').length;
+              const diffCount = effs.filter((z) => z.kind === 'difficult').length;
+              const darkActive = pendingZoneEffect === 'darkness';
+              const diffActive = pendingZoneEffect === 'difficult';
               return (
                 <>
                   <button
-                    onClick={() => toggleTileDarkness(selectedTile.uid)}
+                    onClick={() =>
+                      setPendingZoneEffect((cur) => (cur === 'darkness' ? null : 'darkness'))
+                    }
                     className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer ${
-                      isDark
+                      darkActive
+                        ? 'bg-purple-600 text-white border border-purple-300 ring-2 ring-purple-400/60 font-bold'
+                        : darkCount > 0
                         ? 'bg-purple-950/85 text-purple-200 border border-purple-400/60 shadow-[0_0_12px_rgba(168,85,247,0.35)]'
                         : 'bg-stone-800/90 text-stone-300 border border-stone-700 hover:border-purple-500/50'
                     }`}
-                    title="Activer / retirer l'effet Ténèbres sur cette tuile"
+                    title="Cliquer puis pointer une zone de la tuile pour ajouter / retirer Ténèbres"
                   >
-                    <Moon className={`w-3.5 h-3.5 ${isDark ? 'text-purple-300' : 'text-stone-400'}`} />
-                    <span>Ténèbres</span>
+                    <Moon className={`w-3.5 h-3.5 ${darkActive || darkCount > 0 ? 'text-purple-200' : 'text-stone-400'}`} />
+                    <span>Ténèbres{darkCount > 0 ? ` (${darkCount})` : ''}</span>
                   </button>
                   <button
-                    onClick={() => toggleTileDifficult(selectedTile.uid)}
+                    onClick={() =>
+                      setPendingZoneEffect((cur) => (cur === 'difficult' ? null : 'difficult'))
+                    }
                     className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer ${
-                      isDiff
+                      diffActive
+                        ? 'bg-amber-600 text-stone-950 border border-amber-300 ring-2 ring-amber-400/60 font-bold'
+                        : diffCount > 0
                         ? 'bg-amber-950/85 text-amber-200 border border-amber-400/65 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
                         : 'bg-stone-800/90 text-stone-300 border border-stone-700 hover:border-amber-500/50'
                     }`}
-                    title="Activer / retirer l'effet Sol accidenté sur cette tuile"
+                    title="Cliquer puis pointer une zone de la tuile pour ajouter / retirer Sol accidenté"
                   >
                     <img
                       src="./assets/tokens/difficult.webp"
                       alt=""
-                      className={`w-3.5 h-3.5 object-contain ${isDiff ? 'opacity-100' : 'opacity-65 grayscale'}`}
+                      className={`w-3.5 h-3.5 object-contain ${diffActive || diffCount > 0 ? 'opacity-100' : 'opacity-65 grayscale'}`}
                     />
-                    <span>Sol accidenté</span>
+                    <span>Sol accidenté{diffCount > 0 ? ` (${diffCount})` : ''}</span>
                   </button>
                 </>
               );

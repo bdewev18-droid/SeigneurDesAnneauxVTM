@@ -182,6 +182,14 @@ export interface TileTemplate {
   };
 }
 
+export interface TileZoneEffect {
+  uid: string;
+  kind: 'darkness' | 'difficult';
+  /** Normalized 0..1 local tile coordinates (rotates automatically with the tile) */
+  u: number;
+  v: number;
+}
+
 export interface PlacedTile {
   uid: string;
   code: string;
@@ -193,6 +201,8 @@ export interface PlacedTile {
   explored?: boolean;
   darkness?: boolean;
   difficultTerrain?: boolean;
+  /** Per-zone Darkness & Difficult Terrain markers (replaces whole-tile tinting) */
+  zoneEffects?: TileZoneEffect[];
   zIndex?: number;
 }
 

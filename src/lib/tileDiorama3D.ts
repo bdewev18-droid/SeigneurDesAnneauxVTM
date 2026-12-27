@@ -826,6 +826,7 @@ export function createDarknessEffect3D(
   group.add(badgeGroup);
   return group;
 }
+
 let cachedDifficultTileTex: THREE.Texture | null = null;
 function getDifficultTileEmblemTexture(): THREE.Texture {
   if (cachedDifficultTileTex) return cachedDifficultTileTex;
@@ -932,6 +933,98 @@ export function createDifficultTerrainEffect3D(
   badgeGroup.add(halo);
 
   group.add(badgeGroup);
+  return group;
+}
+
+/**
+ * Localized per-zone 3D Darkness ("Ténèbres") OR Difficult Terrain ("Sol accidenté") effect.
+ * Placed precisely at normalized (u, v) on the tile so ONLY that specific zone gets the aura & medallion!
+ */
+export function createZoneEffect3D(
+  kind: 'darkness' | 'difficult',
+  u: number,
+  v: number,
+  planeW: number,
+  planeH: number,
+  animated: DioramaAnimatedItem[]
+): THREE.Group {
+  const group = new THREE.Group();
+  const lx = (u - 0.5) * planeW;
+  const lz = (v - 0.5) * planeH;
+  group.position.set(lx, 0.14, lz);
+
+  const isDark = kind === 'darkness';
+  const mainColor = isDark ? 0x7c3aed : 0xd97706;
+  const haloColor = isDark ? 0xa855f7 : 0xf59e0b;
+  const postColor = isDark ? 0x2e1065 : 0x5c3810;
+
+  // 1) Localized circular zone aura on the ground (only ~1.15 units radius -> 1 single zone!)
+  const auraDisc = new THREE.Mesh(
+    new THREE.RingGeometry(0.28, 1.05, 24),
+    new THREE.MeshBasicMaterial({
+      color: mainColor,
+      transparent: true,
+      opacity: isDark ? 0.26 : 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  auraDisc.rotation.x = -Math.PI / 2;
+  auraDisc.position.y = 0.04;
+  group.add(auraDisc);
+
+  // Subtle localized rising mist/dust ring around this zone
+  const mistRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.75, 0.95, 0.16, 16, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: mainColor,
+      transparent: true,
+      opacity: isDark ? 0.22 : 0.18,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  mistRing.position.y = 0.12;
+  group.add(mistRing);
+  animated.push({ obj: mistRing, kind: 'mist', phase: u * 6.2 + v * 3.7, baseY: 0.12 });
+
+  // Localized subtle PointLight illuminating ONLY this zone
+  const zoneLight = new THREE.PointLight(haloColor, isDark ? 1.15 : 0.95, 3.0);
+  zoneLight.position.y = 0.65;
+  group.add(zoneLight);
+
+  // 2) Compact edge-like post + double-sided official medallion right at the zone
+  const post = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.024, 0.032, 0.46, 8),
+    new THREE.MeshStandardMaterial({ color: postColor, metalness: 0.55, roughness: 0.35 })
+  );
+  post.position.y = 0.23;
+  group.add(post);
+
+  const emblemTex = isDark ? getDarknessEmblemTexture() : getDifficultTileEmblemTexture();
+  const emblem = new THREE.Mesh(
+    new THREE.CircleGeometry(0.28, 6),
+    new THREE.MeshBasicMaterial({
+      map: emblemTex,
+      transparent: true,
+      side: THREE.DoubleSide,
+    })
+  );
+  emblem.position.y = 0.54;
+  group.add(emblem);
+
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(0.27, 0.33, 6),
+    new THREE.MeshBasicMaterial({
+      color: haloColor,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+    })
+  );
+  halo.position.y = 0.54;
+  group.add(halo);
+
   return group;
 }
 

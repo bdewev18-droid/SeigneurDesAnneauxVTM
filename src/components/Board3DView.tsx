@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { BoardLayerState, PlacedTile, PlacedToken } from '../types/game';
 import { BUILTIN_TILE_ASSETS } from '../data/tileAssetsManifest';
 import { TILES_3D_MANIFEST, SceneryProp } from '../data/tiles3dManifest';
-import { SPECIAL_TILES_MANIFEST } from '../data/specialTilesManifest';
+import { SPECIAL_TILES_MANIFEST, getEffectiveTileZoneEffects } from '../data/specialTilesManifest';
 import { CELL_SIZE, WORLD_TILE_SCALE, getTileWorldEdges } from '../lib/hexSnap';
 import {
   AnimatedElementRef,
@@ -15,11 +15,10 @@ import {
 import {
   DioramaAnimatedItem,
   createBattleBoardDiorama3D,
-  createDarknessEffect3D,
-  createDifficultTerrainEffect3D,
   createPassageHighlights3D,
   createRichDioramaForTile,
   createTileHexPlinth3D,
+  createZoneEffect3D,
 } from '../lib/tileDiorama3D';
 
 const grayscaleTileTexCache = new Map<string, THREE.Texture>();
@@ -76,6 +75,8 @@ interface Board3DViewProps {
   onSelectToken: (tokenUid: string | null) => void;
   onMoveToken: (tokenUid: string, x: number, y: number, exploreTileUid?: string) => void;
   onRequestExploreTile?: (tileUid: string, heroName: string) => void;
+  pendingZoneEffect?: 'darkness' | 'difficult' | null;
+  onToggleZoneEffectAt?: (tileUid: string, kind: 'darkness' | 'difficult', u: number, v: number) => void;
   onDropBoardItem: (worldPos: { x: number; y: number }, rawJson: string) => void;
   onLoadDemoScene?: () => void;
 }
@@ -1186,6 +1187,8 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
   onSelectToken,
   onMoveToken,
   onRequestExploreTile,
+  pendingZoneEffect = null,
+  onToggleZoneEffectAt,
   onDropBoardItem,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -1197,17 +1200,22 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
   const movingHeroRef = useRef<string | null>(null);
   movingHeroRef.current = movingHeroUid;
 
+  const pendingZoneRef = useRef<'darkness' | 'difficult' | null>(null);
+  pendingZoneRef.current = pendingZoneEffect;
+
   const callbacksRef = useRef({
     onSelectTile,
     onSelectToken,
     onMoveToken,
     onRequestExploreTile,
+    onToggleZoneEffectAt,
   });
   callbacksRef.current = {
     onSelectTile,
     onSelectToken,
     onMoveToken,
     onRequestExploreTile,
+    onToggleZoneEffectAt,
   };
 
   // Persist camera angle & target across re-renders so adding/rotating tiles NEVER resets your view!
@@ -1342,8 +1350,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       const planeW = w * SCALE;
       const planeH = h * SCALE;
       const isFog = tile.explored === false;
-      const isDarkness = tile.darkness ?? specialInfo?.defaultDarkness ?? false;
-      const isDifficult = tile.difficultTerrain ?? specialInfo?.defaultDifficult ?? false;
+      const zoneEffects = getEffectiveTileZoneEffects(tile);
       const isSelectedTile = tile.uid === selectedTileUid;
 
       if (asset) {
@@ -1373,17 +1380,9 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
             alphaTest: 0.38,
             roughness: 0.86,
             metalness: 0.05,
-            color: isFog
-              ? new THREE.Color(0xe6e0d4)
-              : isDarkness
-              ? new THREE.Color(0x887fb0)
-              : new THREE.Color(0xffffff),
-            emissive: isSelectedTile
-              ? new THREE.Color(0x523708)
-              : isDarkness && !isFog
-              ? new THREE.Color(0x1f0f38)
-              : new THREE.Color(0x000000),
-            emissiveIntensity: isSelectedTile ? 0.5 : isDarkness && !isFog ? 0.35 : 0,
+            color: isFog ? new THREE.Color(0xe6e0d4) : new THREE.Color(0xffffff),
+            emissive: isSelectedTile ? new THREE.Color(0x523708) : new THREE.Color(0x000000),
+            emissiveIntensity: isSelectedTile ? 0.5 : 0,
           });
           const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
           terrainMesh.rotation.x = -Math.PI / 2;
@@ -1432,16 +1431,12 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
             if (passages3D) tileGroup.add(passages3D);
           }
 
-          // Darkness (Ténèbres) moody violet atmosphere + edge-mounted official Darkness emblem!
-          if (isDarkness && !isFog) {
-            const darkness3D = createDarknessEffect3D(asset, planeW, planeH, dioramaAnimated);
-            tileGroup.add(darkness3D);
-          }
-
-          // Difficult Terrain (Sol accidenté) ochre aura + edge-mounted official medallion!
-          if (isDifficult && !isFog) {
-            const difficult3D = createDifficultTerrainEffect3D(asset, planeW, planeH, dioramaAnimated, isDarkness);
-            tileGroup.add(difficult3D);
+          // Per-zone Darkness (Ténèbres) & Difficult Terrain (Sol accidenté) localized auras + official medallions!
+          if (!isFog && zoneEffects.length > 0) {
+            for (const ze of zoneEffects) {
+              const eff3D = createZoneEffect3D(ze.kind, ze.u, ze.v, planeW, planeH, dioramaAnimated);
+              tileGroup.add(eff3D);
+            }
           }
         } else {
           const topMat = new THREE.MeshStandardMaterial({
@@ -1449,17 +1444,9 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
             transparent: true,
             alphaTest: 0.35,
             roughness: 0.86,
-            color: isFog
-              ? new THREE.Color(0xe6e0d4)
-              : isDarkness
-              ? new THREE.Color(0x887fb0)
-              : new THREE.Color(0xffffff),
-            emissive: isSelectedTile
-              ? new THREE.Color(0x523708)
-              : isDarkness && !isFog
-              ? new THREE.Color(0x1f0f38)
-              : new THREE.Color(0x000000),
-            emissiveIntensity: isSelectedTile ? 0.5 : isDarkness && !isFog ? 0.35 : 0,
+            color: isFog ? new THREE.Color(0xe6e0d4) : new THREE.Color(0xffffff),
+            emissive: isSelectedTile ? new THREE.Color(0x523708) : new THREE.Color(0x000000),
+            emissiveIntensity: isSelectedTile ? 0.5 : 0,
           });
           const topMesh = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), topMat);
           topMesh.rotation.x = -Math.PI / 2;
@@ -1722,7 +1709,16 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       if (tileHits.length > 0) {
         const hitMesh = tileHits[0].object;
         const hitPt = tileHits[0].point;
+        const hitUv = tileHits[0].uv;
         const tUid = hitMesh.userData.tileUid as string | undefined;
+
+        // If user is in per-zone Darkness / Difficult Terrain placement mode -> toggle right on that clicked zone!
+        if (pendingZoneRef.current && tUid && hitUv) {
+          const u = Math.max(0.05, Math.min(0.95, hitUv.x));
+          const v = Math.max(0.05, Math.min(0.95, 1 - hitUv.y));
+          callbacksRef.current.onToggleZoneEffectAt?.(tUid, pendingZoneRef.current, u, v);
+          return;
+        }
 
         const mHeroUid = movingHeroRef.current;
         if (mHeroUid && heroGroups.has(mHeroUid)) {
