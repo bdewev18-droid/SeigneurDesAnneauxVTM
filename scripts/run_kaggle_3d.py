@@ -216,6 +216,39 @@ def ensure_numpy_healthy():
         print('✅ numpy réparé !', flush=True)
 
 
+def ensure_deps_healthy():
+    """Vérifie que les dépendances Python de Hunyuan3D-2 sont bien installées (si l'étape 2 a été interrompue par numpy)."""
+    needed = [
+        ('trimesh', 'trimesh'),
+        ('einops', 'einops'),
+        ('omegaconf', 'omegaconf'),
+        ('pymeshlab', 'pymeshlab'),
+        ('xatlas', 'xatlas'),
+        ('pygltflib', 'pygltflib'),
+        ('diffusers', 'diffusers==0.31.0'),
+        ('transformers', 'transformers==4.46.3'),
+        ('huggingface_hub', 'huggingface_hub==0.26.5'),
+        ('cv2', 'opencv-python-headless'),
+        ('skimage', 'scikit-image'),
+        ('scipy', 'scipy'),
+        ('accelerate', 'accelerate'),
+        ('pybind11', 'pybind11'),
+    ]
+    missing = []
+    for mod, pkg in needed:
+        r = subprocess.run([sys.executable, '-c', f'import {mod}'], capture_output=True)
+        if r.returncode != 0:
+            missing.append(pkg)
+    if not missing:
+        return
+    print(f'🔧 Installation des modules manquants : {missing}', flush=True)
+    subprocess.run(
+        [sys.executable, '-m', 'pip', 'install', '-q', '--ignore-installed', '--no-cache-dir', *missing, 'numpy==2.1.3'],
+        check=False,
+    )
+    print('✅ Dépendances prêtes !', flush=True)
+
+
 if __name__ == '__main__':
     stage = sys.argv[1] if len(sys.argv) > 1 else 'all'
     items = find_input_images()
@@ -231,6 +264,7 @@ if __name__ == '__main__':
         run_pass2(items)
     else:
         ensure_numpy_healthy()
+        ensure_deps_healthy()
         print(f'🎯 {len(items)} figurine(s) détectée(s) : {[s for _, s in items]}', flush=True)
         script = os.path.abspath(__file__)
         for st in ('pass0', 'pass1', 'pass2'):
