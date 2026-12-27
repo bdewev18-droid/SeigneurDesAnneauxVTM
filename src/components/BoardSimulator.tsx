@@ -1625,10 +1625,10 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                           );
                         })}
                       {tile.explored === false && (
-                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                          <div className="px-2.5 py-1 rounded-full bg-black/80 border border-amber-500/45 text-[11px] font-display font-bold text-amber-200/90 shadow-lg flex items-center gap-1.5">
-                            <EyeOff className="w-3.5 h-3.5 text-stone-400" />
-                            <span>{assetKey} • Brouillard</span>
+                        <div className="absolute top-1.5 right-1.5 pointer-events-none">
+                          <div className="px-2 py-0.5 rounded-full bg-black/70 border border-stone-400/45 text-[10px] font-display font-bold text-stone-200 shadow flex items-center gap-1">
+                            <EyeOff className="w-3 h-3 text-stone-300" />
+                            <span>{assetKey}</span>
                           </div>
                         </div>
                       )}

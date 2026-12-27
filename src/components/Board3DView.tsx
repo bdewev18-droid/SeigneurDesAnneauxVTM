@@ -1466,25 +1466,9 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           tileGroup.add(battleDiorama);
         }
 
-        // Atmospheric Drifting Fog of War Shader (hugs exact tile silhouette, NO black spheres!)
+        // Unexplored tile: pure crisp black-and-white / parchment-grayscale artwork (100% readable, NO opaque fog cloud!)
+        // + Waving 3D Exploration Flag planted right where the compass is!
         if (isFog) {
-          const mistMat = new THREE.ShaderMaterial({
-            vertexShader: MIST_VERTEX_SHADER,
-            fragmentShader: MIST_FRAGMENT_SHADER,
-            transparent: true,
-            depthWrite: false,
-            uniforms: {
-              uTileAlpha: { value: tex },
-              uTime: { value: 0 },
-            },
-          });
-          const mistPlane = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), mistMat);
-          mistPlane.rotation.x = -Math.PI / 2;
-          mistPlane.position.y = 0.58;
-          tileGroup.add(mistPlane);
-          mistShaderMaterials.push(mistMat);
-
-          // Waving 3D Exploration Flag planted right where the white compass used to be (VISIBLE through Fog!)
           const flagU = info3D?.flagU ?? 0.5;
           const flagV = info3D?.flagV ?? 0.5;
           const flagLocalX = (flagU - 0.5) * planeW;
