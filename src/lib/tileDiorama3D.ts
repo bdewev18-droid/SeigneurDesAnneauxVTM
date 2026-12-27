@@ -826,3 +826,112 @@ export function createDarknessEffect3D(
   group.add(badgeGroup);
   return group;
 }
+
+let cachedDifficultTileTex: THREE.Texture | null = null;
+function getDifficultTileEmblemTexture(): THREE.Texture {
+  if (cachedDifficultTileTex) return cachedDifficultTileTex;
+  const tex = new THREE.TextureLoader().load('./assets/tokens/difficult.webp');
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cachedDifficultTileTex = tex;
+  return tex;
+}
+
+/**
+ * Builds the 3D Difficult Terrain ("Sol accidenté") atmosphere & edge-mounted official medallion
+ * matching the Darkness effect style, with warm ochre/amber ground aura + jagged rocky crags.
+ */
+export function createDifficultTerrainEffect3D(
+  asset: BuiltinTileAsset,
+  planeW: number,
+  planeH: number,
+  animated: DioramaAnimatedItem[],
+  hasDarknessToo = false
+): THREE.Group {
+  const group = new THREE.Group();
+
+  // 1) Warm ochre-amber dusty aura ring along the tile so Difficult Terrain is unmistakable
+  const auraMat = new THREE.MeshBasicMaterial({
+    color: 0xd97706,
+    transparent: true,
+    opacity: 0.24,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const aura = new THREE.Mesh(
+    new THREE.CylinderGeometry(Math.min(planeW, planeH) * 0.32, Math.min(planeW, planeH) * 0.42, 0.20, 18, 1, true),
+    auraMat
+  );
+  aura.position.y = 0.22;
+  group.add(aura);
+  animated.push({ obj: aura, kind: 'mist', phase: 3.1, baseY: 0.22 });
+
+  // Subtle warm amber point light
+  const diffLight = new THREE.PointLight(0xf59e0b, 1.15, 4.6);
+  diffLight.position.set(0, 0.72, 0);
+  group.add(diffLight);
+
+  // 2) Prominent 3D Official Difficult Terrain Medallion mounted on an outer edge of the tile
+  let anchorX = 0;
+  let anchorZ = planeH * 0.42;
+  let anchorAngle = 0;
+  if (asset.edges && asset.edges.length > 0) {
+    // Pick an opposite edge when Darkness is also active so both emblems never overlap!
+    const edgeIdx = hasDarknessToo ? Math.floor(asset.edges.length / 2) : 0;
+    const edge = asset.edges[edgeIdx] || asset.edges[0];
+    const [mx, my, nIdx] = edge;
+    const rad = ((NORMALS_DEG[nIdx] ?? 0) * Math.PI) / 180;
+    anchorX = mx * WORLD_TILE_SCALE * SCALE - Math.cos(rad) * 0.14;
+    anchorZ = my * WORLD_TILE_SCALE * SCALE - Math.sin(rad) * 0.14;
+    anchorAngle = -rad + Math.PI / 2;
+  }
+
+  const badgeGroup = new THREE.Group();
+  badgeGroup.position.set(anchorX, 0.16, anchorZ);
+  badgeGroup.rotation.y = anchorAngle;
+
+  // Bronze/stone mounting post on the tile edge (same crisp silhouette as Darkness, slightly lower)
+  const post = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.042, 0.62, 8),
+    new THREE.MeshStandardMaterial({ color: 0x5c3810, metalness: 0.55, roughness: 0.35 })
+  );
+  post.position.y = 0.31;
+  badgeGroup.add(post);
+
+  // Small cluster of jagged rocky crags around the post base
+  const cragMat = new THREE.MeshStandardMaterial({ color: 0x785a3a, roughness: 0.92, flatShading: true });
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.5;
+    const crag = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 5), cragMat);
+    crag.position.set(Math.cos(a) * 0.14, 0.11, Math.sin(a) * 0.14);
+    crag.rotation.set(0.15, a, -0.12);
+    badgeGroup.add(crag);
+  }
+
+  // Double-sided official Difficult Terrain medallion at the top of the post
+  const emblemTex = getDifficultTileEmblemTexture();
+  const emblemMat = new THREE.MeshBasicMaterial({
+    map: emblemTex,
+    transparent: true,
+    side: THREE.DoubleSide,
+  });
+  const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.36, 6), emblemMat);
+  emblem.position.y = 0.72;
+  badgeGroup.add(emblem);
+
+  // Glowing golden-amber hexagonal halo ring
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(0.35, 0.41, 6),
+    new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+    })
+  );
+  halo.position.y = 0.72;
+  badgeGroup.add(halo);
+
+  group.add(badgeGroup);
+  return group;
+}

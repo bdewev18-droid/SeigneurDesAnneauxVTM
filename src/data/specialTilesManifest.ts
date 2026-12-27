@@ -1,9 +1,11 @@
-// Auto-generated special dark-border subterranean tiles, open passage arrows & default Darkness flags
+// Auto-generated special dark-border subterranean tiles, open passage arrows, default Darkness & default Difficult Terrain flags
 export interface SpecialTileInfo {
   /** True for subterranean black-border tiles where entry/exit is restricted to arrow passages */
   isDarkBorder: boolean;
   /** True when the tile has the printed Darkness (Ténèbres) symbol by default */
   defaultDarkness: boolean;
+  /** True when the tile has the printed Difficult Terrain (Sol accidenté) symbol by default */
+  defaultDifficult?: boolean;
   /** Indices into BUILTIN_TILE_ASSETS[key].edges that have an open white passage + arrow */
   openEdges: number[];
 }
@@ -105,6 +107,7 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
   "214B": {
     "isDarkBorder": true,
     "defaultDarkness": true,
+    "defaultDifficult": true,
     "openEdges": [
       2,
       3,
@@ -276,5 +279,23 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
       31,
       33
     ]
-  }
+  },
+  // Verified outdoor tiles with printed Difficult Terrain (Sol accidenté)
+  "210A": { "isDarkBorder": false, "defaultDarkness": false, "defaultDifficult": true, "openEdges": [] },
+  "214A": { "isDarkBorder": false, "defaultDarkness": false, "defaultDifficult": true, "openEdges": [] },
+  "220A": { "isDarkBorder": false, "defaultDarkness": false, "defaultDifficult": true, "openEdges": [] },
+  "220B": { "isDarkBorder": false, "defaultDarkness": false, "defaultDifficult": true, "openEdges": [] },
+  "311A": { "isDarkBorder": false, "defaultDarkness": false, "defaultDifficult": true, "openEdges": [] },
+  "313A": { "isDarkBorder": false, "defaultDarkness": false, "defaultDifficult": true, "openEdges": [] },
+  "313B": { "isDarkBorder": false, "defaultDarkness": false, "defaultDifficult": true, "openEdges": [] },
+  "401A": { "isDarkBorder": false, "defaultDarkness": false, "defaultDifficult": true, "openEdges": [] },
+  "402A": { "isDarkBorder": false, "defaultDarkness": false, "defaultDifficult": true, "openEdges": [] },
+  // Verified outdoor/mixed tiles with printed Darkness (Ténèbres)
+  "212A": { "isDarkBorder": false, "defaultDarkness": true, "openEdges": [] },
+  "215A": { "isDarkBorder": false, "defaultDarkness": true, "openEdges": [] },
+  "216A": { "isDarkBorder": false, "defaultDarkness": true, "openEdges": [] },
+  "219A": { "isDarkBorder": false, "defaultDarkness": true, "openEdges": [] },
+  "221A": { "isDarkBorder": false, "defaultDarkness": true, "openEdges": [] },
+  "310A": { "isDarkBorder": false, "defaultDarkness": true, "openEdges": [] },
+  "311B": { "isDarkBorder": false, "defaultDarkness": true, "openEdges": [] }
 };

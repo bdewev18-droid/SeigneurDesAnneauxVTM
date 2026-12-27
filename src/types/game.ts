@@ -192,6 +192,7 @@ export interface PlacedTile {
   locked?: boolean;
   explored?: boolean;
   darkness?: boolean;
+  difficultTerrain?: boolean;
   zIndex?: number;
 }
 

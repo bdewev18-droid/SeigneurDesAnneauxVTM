@@ -15,6 +15,7 @@ import {
 import {
   DioramaAnimatedItem,
   createDarknessEffect3D,
+  createDifficultTerrainEffect3D,
   createPassageHighlights3D,
   createRichDioramaForTile,
   createTileHexPlinth3D,
@@ -1294,6 +1295,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       const planeH = h * SCALE;
       const isFog = tile.explored === false;
       const isDarkness = tile.darkness ?? specialInfo?.defaultDarkness ?? false;
+      const isDifficult = tile.difficultTerrain ?? specialInfo?.defaultDifficult ?? false;
       const isSelectedTile = tile.uid === selectedTileUid;
 
       if (asset) {
@@ -1383,6 +1385,12 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           if (isDarkness && !isFog) {
             const darkness3D = createDarknessEffect3D(asset, planeW, planeH, dioramaAnimated);
             tileGroup.add(darkness3D);
+          }
+
+          // Difficult Terrain (Sol accidenté) ochre aura + edge-mounted official medallion!
+          if (isDifficult && !isFog) {
+            const difficult3D = createDifficultTerrainEffect3D(asset, planeW, planeH, dioramaAnimated, isDarkness);
+            tileGroup.add(difficult3D);
           }
         } else {
           const topMat = new THREE.MeshStandardMaterial({

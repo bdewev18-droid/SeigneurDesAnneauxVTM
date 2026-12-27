@@ -322,6 +322,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       // Every newly added tile starts unexplored (Fog of War) by default!
       explored: false,
       darkness: Boolean(SPECIAL_TILES_MANIFEST[keyAdded]?.defaultDarkness),
+      difficultTerrain: Boolean(SPECIAL_TILES_MANIFEST[keyAdded]?.defaultDifficult),
     };
 
     // Magnetic edge-to-edge snapping is always active
@@ -401,6 +402,18 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
         const key = `${t.code}${t.side}`.toUpperCase();
         const current = t.darkness ?? Boolean(SPECIAL_TILES_MANIFEST[key]?.defaultDarkness);
         return { ...t, darkness: !current };
+      }),
+    }));
+  };
+
+  const toggleTileDifficult = (tileUid: string) => {
+    updateActiveLayer((layer) => ({
+      ...layer,
+      tiles: layer.tiles.map((t) => {
+        if (t.uid !== tileUid) return t;
+        const key = `${t.code}${t.side}`.toUpperCase();
+        const current = t.difficultTerrain ?? Boolean(SPECIAL_TILES_MANIFEST[key]?.defaultDifficult);
+        return { ...t, difficultTerrain: !current };
       }),
     }));
   };
@@ -1393,7 +1406,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 setSelectedTokenUid(id);
                 if (id) setSelectedTileUid(null);
               }}
-              onMoveToken={(tokenUid, x, y, exploreTileUid) =>
+              onMoveToken={(tokenUid, x, y, exploreTileUid) => {
                 updateActiveLayer((layer) => ({
                   ...layer,
                   tokens: layer.tokens.map((t) =>
@@ -1404,8 +1417,12 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                         t.uid === exploreTileUid ? { ...t, explored: true } : t
                       )
                     : layer.tiles,
-                }))
-              }
+                }));
+                // When a hero steps onto an unexplored tile, open the map palette so new tiles & tokens can be added right away!
+                if (exploreTileUid) {
+                  setPaletteOpen(true);
+                }
+              }}
               onRequestExploreTile={(tileUid) => {
                 updateActiveLayer((layer) => ({
                   ...layer,
@@ -1413,6 +1430,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                     t.uid === tileUid ? { ...t, explored: true } : t
                   ),
                 }));
+                setPaletteOpen(true);
               }}
               onDropBoardItem={handleDrop3DItem}
               onLoadDemoScene={handleLoad3DDemoScene}
@@ -1544,11 +1562,21 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                           </div>
                         );
                       })}
-                      {/* Darkness (Ténèbres) badge on tile */}
-                      {isDark2D && tile.explored !== false && (
-                        <div className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-purple-950/90 border border-purple-400/70 text-[10px] font-bold text-purple-200 shadow-lg flex items-center gap-1 pointer-events-none">
-                          <Moon className="w-3 h-3 text-purple-300" />
-                          <span>Ténèbres</span>
+                      {/* Darkness (Ténèbres) & Difficult Terrain (Sol accidenté) badges on tile */}
+                      {tile.explored !== false && (isDark2D || (tile.difficultTerrain ?? Boolean(special2D?.defaultDifficult))) && (
+                        <div className="absolute top-1.5 right-1.5 flex flex-col items-end gap-1 pointer-events-none">
+                          {isDark2D && (
+                            <div className="px-2 py-0.5 rounded-full bg-purple-950/90 border border-purple-400/70 text-[10px] font-bold text-purple-200 shadow-lg flex items-center gap-1">
+                              <Moon className="w-3 h-3 text-purple-300" />
+                              <span>Ténèbres</span>
+                            </div>
+                          )}
+                          {(tile.difficultTerrain ?? Boolean(special2D?.defaultDifficult)) && (
+                            <div className="px-2 py-0.5 rounded-full bg-amber-950/90 border border-amber-400/75 text-[10px] font-bold text-amber-200 shadow-lg flex items-center gap-1">
+                              <img src="./assets/tokens/difficult.webp" alt="" className="w-3.5 h-3.5 object-contain" />
+                              <span>Sol accidenté</span>
+                            </div>
+                          )}
                         </div>
                       )}
                       {tile.explored === false && (
@@ -1937,19 +1965,39 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
               const selKey = `${selectedTile.code}${selectedTile.side}`.toUpperCase();
               const isDark =
                 selectedTile.darkness ?? Boolean(SPECIAL_TILES_MANIFEST[selKey]?.defaultDarkness);
+              const isDiff =
+                selectedTile.difficultTerrain ?? Boolean(SPECIAL_TILES_MANIFEST[selKey]?.defaultDifficult);
               return (
-                <button
-                  onClick={() => toggleTileDarkness(selectedTile.uid)}
-                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer ${
-                    isDark
-                      ? 'bg-purple-950/85 text-purple-200 border border-purple-400/60 shadow-[0_0_12px_rgba(168,85,247,0.35)]'
-                      : 'bg-stone-800/90 text-stone-300 border border-stone-700 hover:border-purple-500/50'
-                  }`}
-                  title="Activer / retirer l'effet Ténèbres sur cette tuile"
-                >
-                  <Moon className={`w-3.5 h-3.5 ${isDark ? 'text-purple-300' : 'text-stone-400'}`} />
-                  <span>Ténèbres</span>
-                </button>
+                <>
+                  <button
+                    onClick={() => toggleTileDarkness(selectedTile.uid)}
+                    className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer ${
+                      isDark
+                        ? 'bg-purple-950/85 text-purple-200 border border-purple-400/60 shadow-[0_0_12px_rgba(168,85,247,0.35)]'
+                        : 'bg-stone-800/90 text-stone-300 border border-stone-700 hover:border-purple-500/50'
+                    }`}
+                    title="Activer / retirer l'effet Ténèbres sur cette tuile"
+                  >
+                    <Moon className={`w-3.5 h-3.5 ${isDark ? 'text-purple-300' : 'text-stone-400'}`} />
+                    <span>Ténèbres</span>
+                  </button>
+                  <button
+                    onClick={() => toggleTileDifficult(selectedTile.uid)}
+                    className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer ${
+                      isDiff
+                        ? 'bg-amber-950/85 text-amber-200 border border-amber-400/65 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
+                        : 'bg-stone-800/90 text-stone-300 border border-stone-700 hover:border-amber-500/50'
+                    }`}
+                    title="Activer / retirer l'effet Sol accidenté sur cette tuile"
+                  >
+                    <img
+                      src="./assets/tokens/difficult.webp"
+                      alt=""
+                      className={`w-3.5 h-3.5 object-contain ${isDiff ? 'opacity-100' : 'opacity-65 grayscale'}`}
+                    />
+                    <span>Sol accidenté</span>
+                  </button>
+                </>
               );
             })()}
             {!is3D && (

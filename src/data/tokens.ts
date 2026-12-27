@@ -16,8 +16,6 @@ export const INTERACTION_TOKENS: InteractionTokenTemplate[] = [
   { id: 'person_elf_bow', label: 'Elfe (avec arc)', short: 'ARC', color: '#3f8a58', emoji: '🏹', image: './assets/tokens/person_elf_bow.webp' },
   { id: 'person_hobbit', label: 'Hobbit', short: 'HOB', color: '#8f9e46', emoji: '🦶', image: './assets/tokens/person_hobbit.webp' },
   { id: 'person_man', label: 'Homme barbu', short: 'HOM', color: '#7a6348', emoji: '🧔', image: './assets/tokens/person_man.webp' },
-  { id: 'difficult', label: 'Sol accidenté', short: 'ACC', color: '#d49a38', emoji: '⚠️', image: './assets/tokens/difficult.webp' },
-  { id: 'explore', label: 'Découverte', short: 'DÉC', color: '#829c46', emoji: '🧭', image: './assets/tokens/explore.webp' },
 ];
 
 export const TERRAIN_TOKENS: InteractionTokenTemplate[] = [

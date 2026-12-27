@@ -1,6 +1,70 @@
 import * as THREE from 'three';
 import { PlacedToken } from '../types/game';
 
+const officialTokenTexCache = new Map<string, THREE.Texture>();
+const officialTexLoader = new THREE.TextureLoader();
+
+function getOfficialTokenTexture(path: string): THREE.Texture {
+  const existing = officialTokenTexCache.get(path);
+  if (existing) return existing;
+  const tex = officialTexLoader.load(path);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  officialTokenTexCache.set(path, tex);
+  return tex;
+}
+
+function createOfficialTokenCoin(
+  texPath: string,
+  radius: number,
+  rimColor: number,
+  haloColor: number
+): THREE.Group {
+  const coin = new THREE.Group();
+  const tex = getOfficialTokenTexture(texPath);
+
+  // Thin metallic coin rim
+  const rim = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, 0.06, 28),
+    new THREE.MeshStandardMaterial({ color: rimColor, metalness: 0.55, roughness: 0.35 })
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.castShadow = true;
+  coin.add(rim);
+
+  // Official image on front & back faces (100% crisp, unstretched)
+  const faceMat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    side: THREE.FrontSide,
+  });
+  const front = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.96, 28), faceMat);
+  front.position.z = 0.032;
+  front.renderOrder = 8;
+  coin.add(front);
+
+  const back = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.96, 28), faceMat);
+  back.position.z = -0.032;
+  back.rotation.y = Math.PI;
+  back.renderOrder = 8;
+  coin.add(back);
+
+  // Subtle glowing outer halo ring
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 0.99, radius * 1.12, 28),
+    new THREE.MeshBasicMaterial({
+      color: haloColor,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+    })
+  );
+  halo.renderOrder = 7;
+  coin.add(halo);
+
+  return coin;
+}
+
 /**
  * 3D Battle & Interaction Elements Library
  * Proportions calibrated to Battle Map C1A/C1B (1 battle space = 4.05 x 4.05 3D units):
@@ -170,99 +234,6 @@ function getDifficultEmblemTexture(): THREE.CanvasTexture {
   return cachedDifficultTex;
 }
 
-let cachedSearchTex: THREE.CanvasTexture | null = null;
-/** Exact reproduction of P4_recherche (diamond frame + Eye of Search) */
-function getSearchEmblemTexture(): THREE.CanvasTexture {
-  if (cachedSearchTex) return cachedSearchTex;
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d')!;
-
-  const bg = ctx.createRadialGradient(128, 128, 18, 128, 128, 122);
-  bg.addColorStop(0, '#4a554c');
-  bg.addColorStop(1, '#2a302b');
-  ctx.fillStyle = bg;
-  ctx.beginPath();
-  ctx.arc(128, 128, 120, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#d8dcd0';
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.arc(128, 128, 114, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Tilted square frame
-  ctx.save();
-  ctx.translate(128, 128);
-  ctx.rotate(Math.PI / 10);
-  ctx.strokeStyle = '#e5eadc';
-  ctx.lineWidth = 12;
-  ctx.strokeRect(-62, -62, 124, 124);
-
-  // Glowing Eye inside
-  ctx.fillStyle = '#e8f7ff';
-  ctx.beginPath();
-  ctx.moveTo(-46, 0);
-  ctx.quadraticCurveTo(0, -38, 46, 0);
-  ctx.quadraticCurveTo(0, 38, -46, 0);
-  ctx.fill();
-
-  ctx.fillStyle = '#24586e';
-  ctx.beginPath();
-  ctx.arc(0, 0, 18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  cachedSearchTex = new THREE.CanvasTexture(c);
-  cachedSearchTex.colorSpace = THREE.SRGBColorSpace;
-  return cachedSearchTex;
-}
-
-let cachedThreatTex: THREE.CanvasTexture | null = null;
-/** Exact reproduction of P3_menace (crimson starburst danger token) */
-function getThreatEmblemTexture(): THREE.CanvasTexture {
-  if (cachedThreatTex) return cachedThreatTex;
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d')!;
-
-  const bg = ctx.createRadialGradient(128, 128, 20, 128, 128, 122);
-  bg.addColorStop(0, '#5a4e47');
-  bg.addColorStop(1, '#322c28');
-  ctx.fillStyle = bg;
-  ctx.beginPath();
-  ctx.arc(128, 128, 120, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Crimson spiked starburst matching P3_menace
-  ctx.fillStyle = '#dc3422';
-  ctx.save();
-  ctx.translate(128, 128);
-  ctx.beginPath();
-  const spikes = 7;
-  for (let i = 0; i < spikes * 2; i++) {
-    const r = i % 2 === 0 ? 96 : 38;
-    const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
-    const x = Math.cos(a) * r;
-    const y = Math.sin(a) * r;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#ff7b4a';
-  ctx.lineWidth = 5;
-  ctx.stroke();
-  ctx.restore();
-
-  cachedThreatTex = new THREE.CanvasTexture(c);
-  cachedThreatTex.colorSpace = THREE.SRGBColorSpace;
-  return cachedThreatTex;
-}
-
 /** Build a sculpted 3D humanoid NPC miniature (Elf, Elf+Bow, Hobbit, Bearded Man) */
 function buildPersonMiniature3D(
   variant: 'elf' | 'elf_bow' | 'hobbit' | 'man'
@@ -421,96 +392,74 @@ export function createDetailedToken3D(
   } else if (tid === 'person_man') {
     g.add(buildPersonMiniature3D('man'));
   }
-  // --- 3. SEARCH TOKEN (P4_recherche) — floats cleanly ABOVE tables & all 3D terrain objects! ---
+  // --- 3. SEARCH TOKEN (official search.webp) — floats gently just above board & props ---
   else if (tid === 'search') {
     const ped = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.38, 0.08, 18),
+      new THREE.CylinderGeometry(0.28, 0.34, 0.07, 18),
       new THREE.MeshStandardMaterial({ color: 0x3b4a42, roughness: 0.6 })
+    );
+    ped.position.y = 0.035;
+    g.add(ped);
+
+    // Subtle short glowing post linking the spot to the floating official medallion
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.045, 0.46, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0x6bd4ff,
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+      })
+    );
+    beam.position.y = 0.28;
+    g.add(beam);
+
+    const medal = createOfficialTokenCoin('./assets/tokens/search.webp', 0.42, 0x36606e, 0x6bd4ff);
+    medal.position.y = 0.72;
+    g.add(medal);
+
+    const glow = new THREE.PointLight(0x6bd4ff, 1.1, 3.2);
+    glow.position.y = 0.78;
+    g.add(glow);
+    animatedRefs.push({ kind: 'float', obj: medal, baseY: 0.72, phase });
+  }
+  // --- 4. THREAT TOKEN (official threat.webp) — floats gently just above board & props ---
+  else if (tid === 'threat') {
+    const ped = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.38, 0.08, 18),
+      new THREE.MeshStandardMaterial({ color: 0x3b1815, roughness: 0.6 })
     );
     ped.position.y = 0.04;
     g.add(ped);
 
-    // Subtle glowing light pillar linking the ground/table spot up to the hovering medallion
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.035, 0.06, 1.35, 10),
-      new THREE.MeshBasicMaterial({
-        color: 0x6bd4ff,
-        transparent: true,
-        opacity: 0.42,
-        depthWrite: false,
-      })
-    );
-    beam.position.y = 0.72;
-    g.add(beam);
-
-    const medal = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.46, 0.46, 0.08, 28),
-      new THREE.MeshStandardMaterial({
-        map: getSearchEmblemTexture(),
-        emissive: 0x3689a8,
-        emissiveIntensity: 0.42,
-        roughness: 0.3,
-      })
-    );
-    medal.rotation.x = Math.PI / 2;
-    medal.position.y = 1.72;
-    medal.castShadow = true;
-    medal.renderOrder = 8;
-    g.add(medal);
-
-    const glow = new THREE.PointLight(0x6bd4ff, 1.5, 4.2);
-    glow.position.y = 1.78;
-    g.add(glow);
-    animatedRefs.push({ kind: 'float', obj: medal, baseY: 1.72, phase });
-  }
-  // --- 4. THREAT TOKEN (P3_menace) — floats cleanly ABOVE tables & all 3D terrain objects! ---
-  else if (tid === 'threat') {
-    const ped = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.38, 0.44, 0.10, 18),
-      new THREE.MeshStandardMaterial({ color: 0x3b1815, roughness: 0.6 })
-    );
-    ped.position.y = 0.05;
-    g.add(ped);
-
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.04, 0.07, 1.45, 10),
+      new THREE.CylinderGeometry(0.032, 0.05, 0.48, 10),
       new THREE.MeshBasicMaterial({
         color: 0xff492e,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.48,
         depthWrite: false,
       })
     );
-    beam.position.y = 0.78;
+    beam.position.y = 0.29;
     g.add(beam);
 
-    const disc = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.50, 0.50, 0.09, 28),
-      new THREE.MeshStandardMaterial({
-        map: getThreatEmblemTexture(),
-        emissive: 0xc92616,
-        emissiveIntensity: 0.58,
-        roughness: 0.3,
-      })
-    );
-    disc.rotation.x = Math.PI / 2;
-    disc.position.y = 1.82;
-    disc.castShadow = true;
-    disc.renderOrder = 8;
+    const disc = createOfficialTokenCoin('./assets/tokens/threat.webp', 0.45, 0x6e1f18, 0xff492e);
+    disc.position.y = 0.74;
     g.add(disc);
 
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.54, 0.035, 8, 24),
+      new THREE.TorusGeometry(0.42, 0.028, 8, 24),
       new THREE.MeshBasicMaterial({ color: 0xff492e })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.10;
+    ring.position.y = 0.08;
     g.add(ring);
 
-    const dangerLight = new THREE.PointLight(0xff381c, 2.0, 4.8);
-    dangerLight.position.y = 1.88;
+    const dangerLight = new THREE.PointLight(0xff381c, 1.35, 3.6);
+    dangerLight.position.y = 0.80;
     g.add(dangerLight);
-    animatedRefs.push({ kind: 'pulse', obj: disc, light: dangerLight, baseY: 1.82, phase });
+    animatedRefs.push({ kind: 'pulse', obj: disc, light: dangerLight, baseY: 0.74, phase });
   }
   // --- 5. SOL ACCIDENTÉ (09_accidente) ---
   else if (tid === 'difficult') {
