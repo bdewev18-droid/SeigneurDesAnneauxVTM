@@ -932,8 +932,10 @@ function computeTileWalkPath(
   end: THREE.Vector3,
   tiles: PlacedTile[],
   targetTileUid?: string
-): THREE.Vector3[] {
-  if (tiles.length <= 1) return [start.clone(), end.clone()];
+): { waypoints: THREE.Vector3[]; blocked: boolean; reachedEnd: THREE.Vector3 } {
+  if (tiles.length <= 1) {
+    return { waypoints: [start.clone(), end.clone()], blocked: false, reachedEnd: end.clone() };
+  }
 
   interface TileNode {
     tile: PlacedTile;
@@ -976,7 +978,9 @@ function computeTileWalkPath(
   let destIdx = targetTileUid ? nodes.findIndex((n) => n.tile.uid === targetTileUid) : -1;
   if (destIdx < 0) destIdx = findNearestIdx(end);
 
-  if (startIdx === destIdx) return [start.clone(), end.clone()];
+  if (startIdx === destIdx) {
+    return { waypoints: [start.clone(), end.clone()], blocked: false, reachedEnd: end.clone() };
+  }
 
   // Build tile adjacency graph using shared magnetic edges (portals)
   interface AdjEdge {
@@ -1065,15 +1069,35 @@ function computeTileWalkPath(
     }
   }
 
-  // No connected tile path found (disconnected islands) -> fallback straight line
+  // Destination tile unreachable (no connected open passage / arrow) -> STOP right in front of the tile!
+  let blocked = false;
+  let actualDestIdx = destIdx;
+  let actualEnd = end.clone();
+
   if (!Number.isFinite(distArr[destIdx])) {
-    return [start.clone(), end.clone()];
+    blocked = true;
+    // Find the closest reachable tile to stop right in front of the inaccessible tile
+    let bestReach = startIdx;
+    let bestD = nodes[startIdx].center.distanceTo(end);
+    for (let i = 0; i < nodes.length; i++) {
+      if (!Number.isFinite(distArr[i])) continue;
+      const d = nodes[i].center.distanceTo(end);
+      if (d < bestD) {
+        bestD = d;
+        bestReach = i;
+      }
+    }
+    if (bestReach === startIdx) {
+      return { waypoints: [start.clone()], blocked: true, reachedEnd: start.clone() };
+    }
+    actualDestIdx = bestReach;
+    actualEnd = nodes[bestReach].center.clone();
   }
 
-  // Reconstruct tile chain: startIdx -> ... -> destIdx
+  // Reconstruct tile chain: startIdx -> ... -> actualDestIdx
   const tileChain: number[] = [];
   const seamChain: THREE.Vector3[] = [];
-  let cur = destIdx;
+  let cur = actualDestIdx;
   while (cur !== -1) {
     tileChain.push(cur);
     if (prevSeam[cur]) seamChain.push(prevSeam[cur]!);
@@ -1091,7 +1115,7 @@ function computeTileWalkPath(
       rawPts.push(nodes[tileChain[i + 1]].center.clone());
     }
   }
-  rawPts.push(end.clone());
+  rawPts.push(actualEnd.clone());
 
   // Deduplicate very close consecutive points
   const waypoints: THREE.Vector3[] = [rawPts[0]];
@@ -1100,8 +1124,10 @@ function computeTileWalkPath(
       waypoints.push(rawPts[i]);
     }
   }
-  if (waypoints.length < 2) return [start.clone(), end.clone()];
-  return waypoints;
+  if (waypoints.length < 2) {
+    return { waypoints: [start.clone(), actualEnd.clone()], blocked, reachedEnd: actualEnd.clone() };
+  }
+  return { waypoints, blocked, reachedEnd: actualEnd.clone() };
 }
 
 export const Board3DView: React.FC<Board3DViewProps> = ({
@@ -1148,6 +1174,13 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Keep hero walking mode in sync when deselected from the bottom bar button
+  useEffect(() => {
+    if (!selectedTokenUid) {
+      setMovingHeroUid(null);
+    }
+  }, [selectedTokenUid]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -1524,16 +1557,23 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       const start = heroGroup.position.clone();
       start.y = heroBaseY;
       const leveledEnd = new THREE.Vector3(end.x, heroBaseY, end.z);
-      const waypoints = computeTileWalkPath(start, leveledEnd, layer.tiles, targetTileUid).map(
-        (p) => new THREE.Vector3(p.x, heroBaseY, p.z)
-      );
+      const pathRes = computeTileWalkPath(start, leveledEnd, layer.tiles, targetTileUid);
+      const waypoints = pathRes.waypoints.map((p) => new THREE.Vector3(p.x, heroBaseY, p.z));
       const cumLens: number[] = [0];
       let totalLen = 0;
       for (let i = 1; i < waypoints.length; i++) {
         totalLen += waypoints[i - 1].distanceTo(waypoints[i]);
         cumLens.push(totalLen);
       }
+      if (pathRes.blocked && totalLen < 0.12) {
+        setWalkingStatus('🚧 Passage bloqué — aucune flèche connectée');
+        window.setTimeout(() => setWalkingStatus((cur) => (cur?.startsWith('🚧') ? null : cur)), 2400);
+        return;
+      }
       if (totalLen < 0.12) return;
+      const finalTarget2D = pathRes.blocked
+        ? { x: Math.round(pathRes.reachedEnd.x / SCALE), y: Math.round(pathRes.reachedEnd.z / SCALE) }
+        : target2D;
       activeWalk = {
         uid: heroUid,
         heroLabel: heroGroup.userData.heroLabel || 'Héros',
@@ -1543,10 +1583,12 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         totalLen,
         progress: 0,
         duration: Math.min(4.0, Math.max(0.45, totalLen * 0.27)),
-        target2D,
-        targetTileUid,
+        target2D: finalTarget2D,
+        targetTileUid: pathRes.blocked ? undefined : targetTileUid,
       };
-      setWalkingStatus(statusMsg);
+      setWalkingStatus(
+        pathRes.blocked ? '🚧 Passage bloqué — arrêt devant la tuile' : statusMsg
+      );
     };
 
     const sparkles: Array<{ mesh: THREE.Mesh; life: number }> = [];

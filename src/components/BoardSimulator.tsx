@@ -32,6 +32,7 @@ import {
   Check,
   Undo2,
   Moon,
+  X,
 } from 'lucide-react';
 import {
   BoardState,
@@ -2265,10 +2266,17 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
 
             <button
               onClick={() => removeToken(selectedToken.uid)}
-              className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-800/70 text-red-200 transition"
+              className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-800/70 text-red-200 transition cursor-pointer"
               title="Retirer du plateau (Suppr)"
             >
               <Trash2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setSelectedTokenUid(null)}
+              className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-600/70 text-stone-200 text-xs font-semibold transition cursor-pointer"
+              title="Désélectionner (pour cliquer sur une tuile)"
+            >
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
