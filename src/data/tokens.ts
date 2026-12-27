@@ -46,12 +46,14 @@ export const ENEMY_CATALOG: EnemyTemplate[] = [
   { id: 'goblin_scout', name: 'Gobelin Éclaireur', expansion: 'base', maxCount: 3, baseHp: 3, armor: 0, sorcery: 0, speed: 3, color: '#6e8c3a' },
   { id: 'ruffian', name: 'Brigand / Bandit', expansion: 'base', maxCount: 3, baseHp: 4, armor: 1, sorcery: 0, speed: 2, color: '#8f6236' },
   { id: 'warg', name: 'Warg', expansion: 'base', maxCount: 3, baseHp: 5, armor: 0, sorcery: 0, speed: 3, color: '#6e5239' },
+  { id: 'krok', name: 'Krok (Chef Warg)', expansion: 'villains_eriador', maxCount: 1, baseHp: 11, armor: 1, sorcery: 0, speed: 3, color: '#5c4028', isBoss: true },
   { id: 'wight', name: 'Être des Galgals', expansion: 'base', maxCount: 2, baseHp: 6, armor: 0, sorcery: 2, speed: 1, color: '#4d6d85' },
   { id: 'hill_troll', name: 'Troll des Collines', expansion: 'base', maxCount: 1, baseHp: 12, armor: 2, sorcery: 0, speed: 1, color: '#5e6b4f', isBoss: true },
   { id: 'gulgotar', name: 'Gulgotar (Chef)', expansion: 'villains_eriador', maxCount: 1, baseHp: 14, armor: 2, sorcery: 0, speed: 2, color: '#9c2424', isBoss: true },
   { id: 'atirin', name: 'Atarin (Chef)', expansion: 'villains_eriador', maxCount: 1, baseHp: 11, armor: 1, sorcery: 2, speed: 2, color: '#5c3c85', isBoss: true },
 
   // Sombres Chemins & Habitants des Ténèbres
+  { id: 'spider', name: 'Araignée', expansion: 'shadowed_paths', maxCount: 3, baseHp: 4, armor: 0, sorcery: 0, speed: 2, color: '#3d334d' },
   { id: 'giant_spider', name: 'Araignée Géante', expansion: 'shadowed_paths', maxCount: 3, baseHp: 5, armor: 0, sorcery: 1, speed: 2, color: '#4a3d5c' },
   { id: 'orc_taskmaster', name: 'Orque Garde-Chiourme', expansion: 'shadowed_paths', maxCount: 3, baseHp: 6, armor: 1, sorcery: 1, speed: 2, color: '#9e382e' },
   { id: 'pit_goblin', name: 'Gobelin des Fosses', expansion: 'shadowed_paths', maxCount: 3, baseHp: 4, armor: 0, sorcery: 0, speed: 3, color: '#557534' },
@@ -60,6 +62,8 @@ export const ENEMY_CATALOG: EnemyTemplate[] = [
   { id: 'nameless_thing', name: 'Chose Sans Nom', expansion: 'shadowed_paths', maxCount: 1, baseHp: 13, armor: 1, sorcery: 3, speed: 2, color: '#5a3a6e', isBoss: true },
   { id: 'balrog', name: 'Fléau de Durin (Balrog)', expansion: 'shadowed_paths', maxCount: 1, baseHp: 22, armor: 3, sorcery: 3, speed: 2, color: '#d9481c', isBoss: true },
   { id: 'supplicant', name: 'Suppliant de Morgoth', expansion: 'dwellers_darkness', maxCount: 1, baseHp: 12, armor: 1, sorcery: 3, speed: 2, color: '#6b2a66', isBoss: true },
+  { id: 'ursa', name: 'Ursa (Chef)', expansion: 'dwellers_darkness', maxCount: 1, baseHp: 12, armor: 2, sorcery: 3, speed: 2, color: '#4d9c52', isBoss: true },
+  { id: 'oli', name: 'Oli (Chef Troll)', expansion: 'dwellers_darkness', maxCount: 1, baseHp: 16, armor: 3, sorcery: 0, speed: 1, color: '#5b665c', isBoss: true },
 
   // Guerre Ouverte & Fléaux des Terres Désolées
   { id: 'dunlending', name: 'Homme du Pays de Dun', expansion: 'spreading_war', maxCount: 3, baseHp: 5, armor: 1, sorcery: 0, speed: 2, color: '#8a4c2a' },

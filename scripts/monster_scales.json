@@ -1,0 +1,58 @@
+{
+  "reference": "warg",
+  "scales_relative_to_warg_height": {
+    "warg": {
+      "ratio": 1.0,
+      "source_photo": "/home/deck/Downloads/warg/IMG_20261227_125318.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_input/warg.jpg"
+    },
+    "warg_rider": {
+      "ratio": 1.48,
+      "source_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (5)/IMG_20261227_143751.jpg",
+      "comparison_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (5)/IMG_20261227_143439.jpg"
+    },
+    "krok": {
+      "ratio": 1.42,
+      "body_ratio": 1.22,
+      "source_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (6)/IMG_20261227_144203.jpg",
+      "comparison_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (6)/IMG_20261227_144144.jpg"
+    },
+    "spider": {
+      "ratio": 0.74,
+      "source_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (7)/IMG_20261227_144745.jpg",
+      "comparison_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (7)/IMG_20261227_144558.jpg"
+    },
+    "giant_spider": {
+      "ratio": 1.06,
+      "source_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (8)/IMG_20261227_145050.jpg",
+      "comparison_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (8)/IMG_20261227_145035.jpg"
+    },
+    "atirin": {
+      "ratio": 1.20,
+      "source_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (9)/IMG_20261227_145524.jpg",
+      "comparison_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (9)/IMG_20261227_145431.jpg"
+    },
+    "gulgotar": {
+      "ratio": 1.40,
+      "body_ratio": 1.18,
+      "source_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (10)/IMG_20261227_145726.jpg",
+      "comparison_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (10)/IMG_20261227_145713.jpg"
+    },
+    "ursa": {
+      "ratio": 1.30,
+      "source_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (11)/IMG_20261227_150357.jpg",
+      "comparison_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (11)/IMG_20261227_150344.jpg"
+    },
+    "supplicant": {
+      "ratio": 1.28,
+      "body_ratio": 1.04,
+      "source_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (12)/IMG_20261227_150621.jpg",
+      "comparison_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (12)/IMG_20261227_150613.jpg"
+    },
+    "oli": {
+      "ratio": 1.95,
+      "estimated": true,
+      "source_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (13)/IMG_20261227_150823.jpg"
+    }
+  }
+}

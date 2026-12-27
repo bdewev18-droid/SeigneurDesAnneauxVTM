@@ -177,6 +177,33 @@ def build_zip():
     print(f'\n📦 Archive prête en 1 clic : {zip_path} ({len(glbs)} figurines, {mb:.1f} Mo)', flush=True)
 
 
+def ensure_numpy_healthy():
+    """Répare automatiquement numpy sur Kaggle si pip/debian a laissé une installation corrompue."""
+    chk = subprocess.run([sys.executable, '-c', 'import numpy'], capture_output=True)
+    if chk.returncode == 0:
+        return
+    print('🔧 Réparation automatique de numpy sur Kaggle...', flush=True)
+    import shutil
+    for pat in (
+        '/usr/local/lib/python*/dist-packages/numpy*',
+        '/usr/local/lib/python*/dist-packages/~umpy*',
+        '/usr/local/lib/python*/dist-packages/~iffusers*',
+    ):
+        for p in glob.glob(pat):
+            try:
+                if os.path.isdir(p):
+                    shutil.rmtree(p, ignore_errors=True)
+                else:
+                    os.remove(p)
+            except Exception:
+                pass
+    subprocess.run(
+        [sys.executable, '-m', 'pip', 'install', '-q', '--no-deps', '--no-cache-dir', 'numpy==2.1.3'],
+        check=False,
+    )
+    print('✅ numpy réparé !', flush=True)
+
+
 if __name__ == '__main__':
     stage = sys.argv[1] if len(sys.argv) > 1 else 'all'
     items = find_input_images()
@@ -191,6 +218,7 @@ if __name__ == '__main__':
     elif stage == 'pass2':
         run_pass2(items)
     else:
+        ensure_numpy_healthy()
         print(f'🎯 {len(items)} figurine(s) détectée(s) : {[s for _, s in items]}', flush=True)
         script = os.path.abspath(__file__)
         for st in ('pass0', 'pass1', 'pass2'):

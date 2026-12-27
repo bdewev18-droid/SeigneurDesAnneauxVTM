@@ -726,7 +726,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
       if (expansionFilter !== 'all' && en.expansion !== expansionFilter) return false;
       if (!q) return true;
       return en.name.toLowerCase().includes(q);
-    });
+    }).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   }, [expansionFilter, searchQuery]);
 
   const toggleCondition = (tokenUid: string, cond: EnemyCondition) => {
