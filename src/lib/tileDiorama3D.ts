@@ -936,9 +936,413 @@ export function createDifficultTerrainEffect3D(
   return group;
 }
 
+const origTileImageCache = new Map<string, Promise<HTMLImageElement | null>>();
+const zoneOverlayTexCache = new Map<string, THREE.CanvasTexture>();
+
+function loadOrigTileImageCached(src: string): Promise<HTMLImageElement | null> {
+  const existing = origTileImageCache.get(src);
+  if (existing) return existing;
+  const p = new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+  origTileImageCache.set(src, p);
+  return p;
+}
+
 /**
- * Localized per-zone 3D Darkness ("Ténèbres") OR Difficult Terrain ("Sol accidenté") effect.
- * Placed precisely at normalized (u, v) on the tile so ONLY that specific zone gets the aura & medallion!
+ * Computes a transparent RGBA CanvasTexture highlighting the ENTIRE affected zone(s)
+ * with a glowing orange contour (Difficult Terrain / Sol accidenté) or glowing violet contour
+ * (Darkness / Ténèbres), segmented directly from the tile's printed zone divider lines & silhouette.
+ */
+function getZoneContourOverlayTexture(
+  tileKey: string,
+  origTileSrc: string,
+  effects: Array<{ kind: 'darkness' | 'difficult'; u: number; v: number }>
+): THREE.CanvasTexture {
+  const sig =
+    tileKey +
+    '|' +
+    effects
+      .map((e) => `${e.kind}:${e.u.toFixed(3)},${e.v.toFixed(3)}`)
+      .sort()
+      .join(';');
+  const cached = zoneOverlayTexCache.get(sig);
+  if (cached) return cached;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 4;
+  canvas.height = 4;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  zoneOverlayTexCache.set(sig, tex);
+
+  loadOrigTileImageCached(origTileSrc).then((img) => {
+    if (!img) return;
+    const iw = img.naturalWidth || 512;
+    const ih = img.naturalHeight || 512;
+    const maxDim = 360;
+    const scale = maxDim / Math.max(iw, ih);
+    const w = Math.max(32, Math.round(iw * scale));
+    const h = Math.max(32, Math.round(ih * scale));
+
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = w;
+    srcCanvas.height = h;
+    const sctx = srcCanvas.getContext('2d');
+    if (!sctx) return;
+    sctx.drawImage(img, 0, 0, w, h);
+    const orig = sctx.getImageData(0, 0, w, h).data;
+
+    // 1) Precompute luminance + integral image for O(1) local contrast on shadowed zone divider lines
+    const total = w * h;
+    const lumArr = new Float32Array(total);
+    const satArr = new Uint8Array(total);
+    const integ = new Float64Array((w + 1) * (h + 1));
+    for (let y = 0; y < h; y++) {
+      let rowSum = 0;
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        const r = orig[i * 4];
+        const g = orig[i * 4 + 1];
+        const b = orig[i * 4 + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        lumArr[i] = lum;
+        satArr[i] = Math.max(r, g, b) - Math.min(r, g, b);
+        rowSum += lum;
+        integ[(y + 1) * (w + 1) + (x + 1)] = integ[y * (w + 1) + (x + 1)] + rowSum;
+      }
+    }
+
+    // 2) Build barrier map: transparent outer silhouette + crisp cream/white zone divider lines
+    const rawBarrier = new Uint8Array(total);
+    const Ravg = 6;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (orig[i * 4 + 3] < 140) {
+          rawBarrier[i] = 1;
+          continue;
+        }
+        const r = orig[i * 4];
+        const b = orig[i * 4 + 2];
+        const lum = lumArr[i];
+        const sat = satArr[i];
+        const x0 = Math.max(0, x - Ravg);
+        const x1 = Math.min(w - 1, x + Ravg);
+        const y0 = Math.max(0, y - Ravg);
+        const y1 = Math.min(h - 1, y + Ravg);
+        const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+        const sum =
+          integ[(y1 + 1) * (w + 1) + (x1 + 1)] -
+          integ[y0 * (w + 1) + (x1 + 1)] -
+          integ[(y1 + 1) * (w + 1) + x0] +
+          integ[y0 * (w + 1) + x0];
+        const localAvg = sum / area;
+
+        if (
+          (lum > 106 && sat < 44 && b >= 70 && r >= b - 12) ||
+          (lum > 76 && sat < 36 && b >= 50 && r >= b - 10 && lum - localAvg > 16)
+        ) {
+          rawBarrier[i] = 1;
+        }
+      }
+    }
+
+    // Dilate barrier by 2.5px (r^2 <= 8) to bridge any tiny anti-aliased shadow gaps in divider lines
+    const barrier = new Uint8Array(total);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (rawBarrier[i]) {
+          barrier[i] = 1;
+          continue;
+        }
+        let near = 0;
+        for (let dy = -3; dy <= 3 && !near; dy++) {
+          for (let dx = -3; dx <= 3 && !near; dx++) {
+            if (dx * dx + dy * dy > 8) continue;
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx >= 0 && nx < w && ny >= 0 && ny < h && rawBarrier[ny * w + nx]) near = 1;
+          }
+        }
+        barrier[i] = near;
+      }
+    }
+
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const outImg = ctx.createImageData(w, h);
+    const out = outImg.data;
+    const q = new Int32Array(total);
+
+    const runFlood = (startX: number, startY: number) => {
+      const m = new Uint8Array(total);
+      let head = 0;
+      let tail = 0;
+      const si = startY * w + startX;
+      if (!barrier[si]) {
+        m[si] = 1;
+        q[tail++] = si;
+      }
+      while (head < tail) {
+        const cur = q[head++];
+        const cx = cur % w;
+        const cy = (cur - cx) / w;
+        if (cx > 0 && !m[cur - 1] && !barrier[cur - 1]) {
+          m[cur - 1] = 1;
+          q[tail++] = cur - 1;
+        }
+        if (cx + 1 < w && !m[cur + 1] && !barrier[cur + 1]) {
+          m[cur + 1] = 1;
+          q[tail++] = cur + 1;
+        }
+        if (cy > 0 && !m[cur - w] && !barrier[cur - w]) {
+          m[cur - w] = 1;
+          q[tail++] = cur - w;
+        }
+        if (cy + 1 < h && !m[cur + w] && !barrier[cur + w]) {
+          m[cur + w] = 1;
+          q[tail++] = cur + w;
+        }
+      }
+      return { m, count: tail };
+    };
+
+    for (const ze of effects) {
+      const baseSx = Math.min(w - 1, Math.max(0, Math.round(ze.u * w)));
+      const baseSy = Math.min(h - 1, Math.max(0, Math.round(ze.v * h)));
+
+      let best = !barrier[baseSy * w + baseSx]
+        ? runFlood(baseSx, baseSy)
+        : { m: new Uint8Array(total), count: 0 };
+
+      // If seed landed inside the printed medallion hex ring or on a divider line, spiral outward to enter the zone!
+      if (best.count < 450) {
+        for (const rad of [14, 20, 26, 32]) {
+          for (let a = 0; a < 16; a++) {
+            const ang = (a / 16) * Math.PI * 2;
+            const nx = Math.round(baseSx + Math.cos(ang) * rad);
+            const ny = Math.round(baseSy + Math.sin(ang) * rad);
+            if (nx < 0 || nx >= w || ny < 0 || ny >= h || barrier[ny * w + nx]) continue;
+            const res = runFlood(nx, ny);
+            if (res.count > best.count) best = res;
+            if (best.count >= 1200) break;
+          }
+          if (best.count >= 1200) break;
+        }
+      }
+
+      if (best.count < 100) continue;
+      const mask = best.m;
+
+      // Dilate mask by 2px (clipped to opaque tile pixels) so contour hugs right up to the white divider line
+      const dilated = new Uint8Array(total);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          if (orig[i * 4 + 3] < 140) continue;
+          let hit = mask[i];
+          if (!hit) {
+            for (let dy = -2; dy <= 2 && !hit; dy++) {
+              for (let dx = -2; dx <= 2 && !hit; dx++) {
+                const nx = x + dx;
+                const ny = y + dy;
+                if (nx >= 0 && nx < w && ny >= 0 && ny < h && mask[ny * w + nx]) hit = 1;
+              }
+            }
+          }
+          dilated[i] = hit;
+        }
+      }
+
+      // Fill interior holes (bright rocks/medallions inside the zone)
+      const outside = new Uint8Array(total);
+      let oh = 0;
+      let ot = 0;
+      for (let x = 0; x < w; x++) {
+        if (!dilated[x]) {
+          outside[x] = 1;
+          q[ot++] = x;
+        }
+        const bot = (h - 1) * w + x;
+        if (!dilated[bot] && !outside[bot]) {
+          outside[bot] = 1;
+          q[ot++] = bot;
+        }
+      }
+      for (let y = 0; y < h; y++) {
+        const l = y * w;
+        if (!dilated[l] && !outside[l]) {
+          outside[l] = 1;
+          q[ot++] = l;
+        }
+        const rIdx = y * w + (w - 1);
+        if (!dilated[rIdx] && !outside[rIdx]) {
+          outside[rIdx] = 1;
+          q[ot++] = rIdx;
+        }
+      }
+      while (oh < ot) {
+        const cur = q[oh++];
+        const cx = cur % w;
+        const cy = (cur - cx) / w;
+        if (cx > 0 && !dilated[cur - 1] && !outside[cur - 1]) {
+          outside[cur - 1] = 1;
+          q[ot++] = cur - 1;
+        }
+        if (cx + 1 < w && !dilated[cur + 1] && !outside[cur + 1]) {
+          outside[cur + 1] = 1;
+          q[ot++] = cur + 1;
+        }
+        if (cy > 0 && !dilated[cur - w] && !outside[cur - w]) {
+          outside[cur - w] = 1;
+          q[ot++] = cur - w;
+        }
+        if (cy + 1 < h && !dilated[cur + w] && !outside[cur + w]) {
+          outside[cur + w] = 1;
+          q[ot++] = cur + w;
+        }
+      }
+      for (let i = 0; i < total; i++) {
+        if (!outside[i] && orig[i * 4 + 3] >= 140) dilated[i] = 1;
+      }
+
+      // Compute inner distance transform (0..7px from zone border) for crisp glowing perimeter
+      const borderDist = new Uint8Array(total);
+      borderDist.fill(255);
+      let bh = 0;
+      let bt = 0;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          if (!dilated[i]) continue;
+          const isEdge =
+            x === 0 ||
+            x === w - 1 ||
+            y === 0 ||
+            y === h - 1 ||
+            !dilated[i - 1] ||
+            !dilated[i + 1] ||
+            !dilated[i - w] ||
+            !dilated[i + w];
+          if (isEdge) {
+            borderDist[i] = 0;
+            q[bt++] = i;
+          }
+        }
+      }
+      while (bh < bt) {
+        const cur = q[bh++];
+        const d = borderDist[cur];
+        if (d >= 7) continue;
+        const cx = cur % w;
+        const cy = (cur - cx) / w;
+        if (cx > 0 && dilated[cur - 1] && borderDist[cur - 1] > d + 1) {
+          borderDist[cur - 1] = d + 1;
+          q[bt++] = cur - 1;
+        }
+        if (cx + 1 < w && dilated[cur + 1] && borderDist[cur + 1] > d + 1) {
+          borderDist[cur + 1] = d + 1;
+          q[bt++] = cur + 1;
+        }
+        if (cy > 0 && dilated[cur - w] && borderDist[cur - w] > d + 1) {
+          borderDist[cur - w] = d + 1;
+          q[bt++] = cur - w;
+        }
+        if (cy + 1 < h && dilated[cur + w] && borderDist[cur + w] > d + 1) {
+          borderDist[cur + w] = d + 1;
+          q[bt++] = cur + w;
+        }
+      }
+
+      const isDark = ze.kind === 'darkness';
+      // Vibrant violet for Darkness (Ténèbres), vibrant orange-amber for Difficult Terrain (Sol accidenté)
+      const colR = isDark ? 168 : 249;
+      const colG = isDark ? 85 : 115;
+      const colB = isDark ? 247 : 22;
+
+      for (let i = 0; i < total; i++) {
+        if (!dilated[i]) continue;
+        const d = borderDist[i];
+        let alpha = isDark ? 0.14 : 0.10;
+        if (d === 0 || d === 1) alpha = 0.92;
+        else if (d === 2) alpha = 0.72;
+        else if (d === 3) alpha = 0.45;
+        else if (d === 4) alpha = 0.26;
+        else if (d === 5) alpha = 0.16;
+
+        const aByte = Math.round(alpha * 255);
+        // Composite cleanly if two effects overlap (keep stronger contour)
+        if (aByte >= out[i * 4 + 3]) {
+          out[i * 4] = colR;
+          out[i * 4 + 1] = colG;
+          out[i * 4 + 2] = colB;
+          out[i * 4 + 3] = aByte;
+        }
+      }
+    }
+
+    ctx.putImageData(outImg, 0, 0);
+    tex.needsUpdate = true;
+  });
+
+  return tex;
+}
+
+/**
+ * Builds a terrain-hugging 3D overlay mesh that drapes glowing orange (Difficult Terrain)
+ * and glowing violet (Darkness) contours around the exact perimeter of each affected zone.
+ */
+export function createZoneContourOverlay3D(
+  tileKey: string,
+  origTileSrc: string,
+  heightTex: THREE.Texture | null,
+  planeW: number,
+  planeH: number,
+  effects: Array<{ kind: 'darkness' | 'difficult'; u: number; v: number }>
+): THREE.Mesh {
+  const overlayTex = getZoneContourOverlayTexture(tileKey, origTileSrc, effects);
+  const segs = heightTex ? 128 : 1;
+  const geo = new THREE.PlaneGeometry(planeW, planeH, segs, segs);
+  const mat = heightTex
+    ? new THREE.MeshStandardMaterial({
+        map: overlayTex,
+        displacementMap: heightTex,
+        displacementScale: 0.90,
+        displacementBias: -0.28,
+        transparent: true,
+        depthWrite: false,
+        roughness: 0.45,
+        metalness: 0.05,
+        emissive: new THREE.Color(0xffffff),
+        emissiveMap: overlayTex,
+        emissiveIntensity: 0.55,
+      })
+    : new THREE.MeshBasicMaterial({
+        map: overlayTex,
+        transparent: true,
+        depthWrite: false,
+      });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.105; // hugs right on top of the terrain surface (y=0.08) with zero z-fighting!
+  mesh.renderOrder = 4;
+  return mesh;
+}
+
+/**
+ * Localized per-zone 3D Darkness ("Ténèbres") OR Difficult Terrain ("Sol accidenté") medallion pin.
+ * Placed precisely at normalized (u, v) on each affected zone (paired with createZoneContourOverlay3D
+ * which highlights the full perimeter of the zone in glowing orange or violet).
  */
 export function createZoneEffect3D(
   kind: 'darkness' | 'difficult',
@@ -946,7 +1350,7 @@ export function createZoneEffect3D(
   v: number,
   planeW: number,
   planeH: number,
-  animated: DioramaAnimatedItem[]
+  _animated: DioramaAnimatedItem[]
 ): THREE.Group {
   const group = new THREE.Group();
   const lx = (u - 0.5) * planeW;
@@ -954,48 +1358,12 @@ export function createZoneEffect3D(
   group.position.set(lx, 0.14, lz);
 
   const isDark = kind === 'darkness';
-  const mainColor = isDark ? 0x7c3aed : 0xd97706;
-  const haloColor = isDark ? 0xa855f7 : 0xf59e0b;
+  const haloColor = isDark ? 0xa855f7 : 0xf97316;
   const postColor = isDark ? 0x2e1065 : 0x5c3810;
 
-  // 1) Localized circular zone aura on the ground (only ~1.15 units radius -> 1 single zone!)
-  const auraDisc = new THREE.Mesh(
-    new THREE.RingGeometry(0.28, 1.05, 24),
-    new THREE.MeshBasicMaterial({
-      color: mainColor,
-      transparent: true,
-      opacity: isDark ? 0.26 : 0.22,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-  );
-  auraDisc.rotation.x = -Math.PI / 2;
-  auraDisc.position.y = 0.04;
-  group.add(auraDisc);
-
-  // Subtle localized rising mist/dust ring around this zone
-  const mistRing = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.75, 0.95, 0.16, 16, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: mainColor,
-      transparent: true,
-      opacity: isDark ? 0.22 : 0.18,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
-  );
-  mistRing.position.y = 0.12;
-  group.add(mistRing);
-  animated.push({ obj: mistRing, kind: 'mist', phase: u * 6.2 + v * 3.7, baseY: 0.12 });
-
-  // Localized subtle PointLight illuminating ONLY this zone
-  const zoneLight = new THREE.PointLight(haloColor, isDark ? 1.15 : 0.95, 3.0);
-  zoneLight.position.y = 0.65;
-  group.add(zoneLight);
-
-  // 2) Compact edge-like post + double-sided official medallion right at the zone
+  // Compact metallic post + double-sided official medallion right at the zone
   const post = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.024, 0.032, 0.46, 8),
+    new THREE.CylinderGeometry(0.022, 0.030, 0.46, 8),
     new THREE.MeshStandardMaterial({ color: postColor, metalness: 0.55, roughness: 0.35 })
   );
   post.position.y = 0.23;
@@ -1003,7 +1371,7 @@ export function createZoneEffect3D(
 
   const emblemTex = isDark ? getDarknessEmblemTexture() : getDifficultTileEmblemTexture();
   const emblem = new THREE.Mesh(
-    new THREE.CircleGeometry(0.28, 6),
+    new THREE.CircleGeometry(0.27, 6),
     new THREE.MeshBasicMaterial({
       map: emblemTex,
       transparent: true,
@@ -1014,12 +1382,12 @@ export function createZoneEffect3D(
   group.add(emblem);
 
   const halo = new THREE.Mesh(
-    new THREE.RingGeometry(0.27, 0.33, 6),
+    new THREE.RingGeometry(0.26, 0.32, 6),
     new THREE.MeshBasicMaterial({
       color: haloColor,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
     })
   );
   halo.position.y = 0.54;

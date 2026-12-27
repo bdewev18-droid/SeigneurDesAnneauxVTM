@@ -36,8 +36,8 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.797,
-        "v": 0.301
+        "u": 0.133,
+        "v": 0.653
       }
     ]
   },
@@ -52,12 +52,12 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.457,
-        "v": 0.081
+        "u": 0.45,
+        "v": 0.078
       },
       {
-        "u": 0.84,
-        "v": 0.956
+        "u": 0.178,
+        "v": 0.73
       }
     ]
   },
@@ -70,12 +70,12 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.049,
-        "v": 0.766
+        "u": 0.767,
+        "v": 0.406
       },
       {
-        "u": 0.209,
-        "v": 0.229
+        "u": 0.048,
+        "v": 0.763
       }
     ]
   },
@@ -90,12 +90,24 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.54,
-        "v": 0.575
+        "u": 0.079,
+        "v": 0.564
       },
       {
-        "u": 0.834,
-        "v": 0.795
+        "u": 0.538,
+        "v": 0.571
+      }
+    ]
+  },
+  "210A": {
+    "isDarkBorder": false,
+    "defaultDarkness": false,
+    "defaultDifficult": true,
+    "openEdges": [],
+    "defaultDifficultZones": [
+      {
+        "u": 0.356,
+        "v": 0.765
       }
     ]
   },
@@ -113,12 +125,12 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.813,
-        "v": 0.407
+        "u": 0.814,
+        "v": 0.408
       },
       {
-        "u": 0.232,
-        "v": 0.362
+        "u": 0.231,
+        "v": 0.363
       }
     ]
   },
@@ -139,8 +151,27 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.87,
-        "v": 0.318
+        "u": 0.769,
+        "v": 0.3
+      },
+      {
+        "u": 0.409,
+        "v": 0.511
+      }
+    ]
+  },
+  "212A": {
+    "isDarkBorder": false,
+    "defaultDarkness": true,
+    "openEdges": [],
+    "defaultDarknessZones": [
+      {
+        "u": 0.939,
+        "v": 0.337
+      },
+      {
+        "u": 0.431,
+        "v": 0.758
       }
     ]
   },
@@ -158,11 +189,11 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     "defaultDarknessZones": [
       {
         "u": 0.287,
-        "v": 0.184
+        "v": 0.186
       },
       {
-        "u": 0.77,
-        "v": 0.406
+        "u": 0.771,
+        "v": 0.411
       }
     ]
   },
@@ -181,15 +212,23 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     "defaultDarknessZones": [
       {
         "u": 0.701,
-        "v": 0.795
+        "v": 0.797
       },
       {
-        "u": 0.33,
-        "v": 0.155
-      },
+        "u": 0.331,
+        "v": 0.16
+      }
+    ]
+  },
+  "214A": {
+    "isDarkBorder": false,
+    "defaultDarkness": false,
+    "defaultDifficult": true,
+    "openEdges": [],
+    "defaultDifficultZones": [
       {
-        "u": 0.501,
-        "v": 0.174
+        "u": 0.545,
+        "v": 0.37
       }
     ]
   },
@@ -213,20 +252,31 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
       21,
       23
     ],
-    "defaultDifficultZones": [
-      {
-        "u": 0.352,
-        "v": 0.786
-      },
-      {
-        "u": 0.263,
-        "v": 0.552
-      }
-    ],
     "defaultDarknessZones": [
       {
-        "u": 0.816,
-        "v": 0.195
+        "u": 0.815,
+        "v": 0.199
+      }
+    ],
+    "defaultDifficultZones": [
+      {
+        "u": 0.355,
+        "v": 0.788
+      }
+    ]
+  },
+  "215A": {
+    "isDarkBorder": false,
+    "defaultDarkness": true,
+    "openEdges": [],
+    "defaultDarknessZones": [
+      {
+        "u": 0.688,
+        "v": 0.245
+      },
+      {
+        "u": 0.284,
+        "v": 0.8
       }
     ]
   },
@@ -243,8 +293,27 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.831,
-        "v": 0.526
+        "u": 0.128,
+        "v": 0.63
+      },
+      {
+        "u": 0.71,
+        "v": 0.517
+      }
+    ]
+  },
+  "216A": {
+    "isDarkBorder": false,
+    "defaultDarkness": true,
+    "openEdges": [],
+    "defaultDarknessZones": [
+      {
+        "u": 0.866,
+        "v": 0.54
+      },
+      {
+        "u": 0.287,
+        "v": 0.642
       }
     ]
   },
@@ -262,15 +331,11 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     "defaultDarknessZones": [
       {
         "u": 0.774,
-        "v": 0.6
+        "v": 0.601
       },
       {
-        "u": 0.123,
-        "v": 0.47
-      },
-      {
-        "u": 0.847,
-        "v": 0.368
+        "u": 0.125,
+        "v": 0.471
       }
     ]
   },
@@ -290,16 +355,81 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.759,
-        "v": 0.173
+        "u": 0.758,
+        "v": 0.174
       },
       {
-        "u": 0.723,
-        "v": 0.698
+        "u": 0.067,
+        "v": 0.645
+      }
+    ]
+  },
+  "218B": {
+    "isDarkBorder": false,
+    "defaultDarkness": true,
+    "openEdges": [],
+    "defaultDarknessZones": [
+      {
+        "u": 0.884,
+        "v": 0.755
       },
       {
-        "u": 0.063,
-        "v": 0.642
+        "u": 0.125,
+        "v": 0.358
+      }
+    ]
+  },
+  "219A": {
+    "isDarkBorder": false,
+    "defaultDarkness": true,
+    "openEdges": [],
+    "defaultDarknessZones": [
+      {
+        "u": 0.068,
+        "v": 0.402
+      },
+      {
+        "u": 0.886,
+        "v": 0.712
+      }
+    ]
+  },
+  "220A": {
+    "isDarkBorder": false,
+    "defaultDarkness": false,
+    "defaultDifficult": true,
+    "openEdges": [],
+    "defaultDifficultZones": [
+      {
+        "u": 0.726,
+        "v": 0.414
+      }
+    ]
+  },
+  "220B": {
+    "isDarkBorder": false,
+    "defaultDarkness": false,
+    "defaultDifficult": true,
+    "openEdges": [],
+    "defaultDifficultZones": [
+      {
+        "u": 0.184,
+        "v": 0.725
+      }
+    ]
+  },
+  "221A": {
+    "isDarkBorder": false,
+    "defaultDarkness": true,
+    "openEdges": [],
+    "defaultDarknessZones": [
+      {
+        "u": 0.574,
+        "v": 0.753
+      },
+      {
+        "u": 0.347,
+        "v": 0.076
       }
     ]
   },
@@ -314,12 +444,16 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.351,
-        "v": 0.696
+        "u": 0.725,
+        "v": 0.946
       },
       {
-        "u": 0.723,
-        "v": 0.942
+        "u": 0.913,
+        "v": 0.168
+      },
+      {
+        "u": 0.35,
+        "v": 0.695
       }
     ]
   },
@@ -335,12 +469,16 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.335,
-        "v": 0.169
+        "u": 0.651,
+        "v": 0.94
       },
       {
-        "u": 0.956,
-        "v": 0.525
+        "u": 0.049,
+        "v": 0.611
+      },
+      {
+        "u": 0.33,
+        "v": 0.169
       }
     ]
   },
@@ -359,12 +497,16 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.863,
-        "v": 0.688
+        "u": 0.325,
+        "v": 0.266
       },
       {
-        "u": 0.125,
-        "v": 0.132
+        "u": 0.864,
+        "v": 0.691
+      },
+      {
+        "u": 0.587,
+        "v": 0.159
       }
     ]
   },
@@ -387,12 +529,31 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.302,
-        "v": 0.153
+        "u": 0.368,
+        "v": 0.822
       },
       {
         "u": 0.1,
         "v": 0.229
+      },
+      {
+        "u": 0.627,
+        "v": 0.424
+      }
+    ]
+  },
+  "310A": {
+    "isDarkBorder": false,
+    "defaultDarkness": true,
+    "openEdges": [],
+    "defaultDarknessZones": [
+      {
+        "u": 0.898,
+        "v": 0.599
+      },
+      {
+        "u": 0.419,
+        "v": 0.16
       }
     ]
   },
@@ -412,8 +573,39 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.35,
-        "v": 0.929
+        "u": 0.769,
+        "v": 0.588
+      },
+      {
+        "u": 0.371,
+        "v": 0.208
+      },
+      {
+        "u": 0.348,
+        "v": 0.935
+      }
+    ]
+  },
+  "311A": {
+    "isDarkBorder": false,
+    "defaultDarkness": false,
+    "defaultDifficult": true,
+    "openEdges": [],
+    "defaultDifficultZones": [
+      {
+        "u": 0.576,
+        "v": 0.624
+      }
+    ]
+  },
+  "311B": {
+    "isDarkBorder": false,
+    "defaultDarkness": true,
+    "openEdges": [],
+    "defaultDarknessZones": [
+      {
+        "u": 0.094,
+        "v": 0.284
       }
     ]
   },
@@ -435,16 +627,60 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.147,
-        "v": 0.433
+        "u": 0.146,
+        "v": 0.434
       },
       {
-        "u": 0.719,
-        "v": 0.237
+        "u": 0.713,
+        "v": 0.239
       },
       {
-        "u": 0.401,
-        "v": 0.856
+        "u": 0.394,
+        "v": 0.86
+      }
+    ]
+  },
+  "313A": {
+    "isDarkBorder": false,
+    "defaultDarkness": false,
+    "defaultDifficult": true,
+    "openEdges": [],
+    "defaultDifficultZones": [
+      {
+        "u": 0.871,
+        "v": 0.432
+      },
+      {
+        "u": 0.315,
+        "v": 0.894
+      },
+      {
+        "u": 0.099,
+        "v": 0.307
+      }
+    ]
+  },
+  "313B": {
+    "isDarkBorder": false,
+    "defaultDarkness": false,
+    "defaultDifficult": true,
+    "openEdges": [],
+    "defaultDifficultZones": [
+      {
+        "u": 0.233,
+        "v": 0.479
+      }
+    ]
+  },
+  "401A": {
+    "isDarkBorder": false,
+    "defaultDarkness": false,
+    "defaultDifficult": true,
+    "openEdges": [],
+    "defaultDifficultZones": [
+      {
+        "u": 0.256,
+        "v": 0.69
       }
     ]
   },
@@ -463,20 +699,36 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.57,
-        "v": 0.84
+        "u": 0.107,
+        "v": 0.257
+      },
+      {
+        "u": 0.571,
+        "v": 0.842
       },
       {
         "u": 0.767,
-        "v": 0.233
-      },
-      {
-        "u": 0.106,
-        "v": 0.255
+        "v": 0.234
       },
       {
         "u": 0.362,
         "v": 0.735
+      }
+    ]
+  },
+  "402A": {
+    "isDarkBorder": false,
+    "defaultDarkness": false,
+    "defaultDifficult": true,
+    "openEdges": [],
+    "defaultDifficultZones": [
+      {
+        "u": 0.507,
+        "v": 0.557
+      },
+      {
+        "u": 0.535,
+        "v": 0.043
       }
     ]
   },
@@ -498,257 +750,20 @@ export const SPECIAL_TILES_MANIFEST: Record<string, SpecialTileInfo> = {
     ],
     "defaultDarknessZones": [
       {
-        "u": 0.103,
-        "v": 0.22
-      },
-      {
-        "u": 0.722,
+        "u": 0.723,
         "v": 0.146
       },
       {
-        "u": 0.258,
-        "v": 0.853
+        "u": 0.259,
+        "v": 0.854
       },
       {
-        "u": 0.575,
-        "v": 0.538
+        "u": 0.102,
+        "v": 0.222
       },
       {
-        "u": 0.299,
-        "v": 0.122
-      }
-    ]
-  },
-  "210A": {
-    "isDarkBorder": false,
-    "defaultDarkness": false,
-    "defaultDifficult": true,
-    "openEdges": [],
-    "defaultDifficultZones": [
-      {
-        "u": 0.354,
-        "v": 0.763
-      }
-    ]
-  },
-  "214A": {
-    "isDarkBorder": false,
-    "defaultDarkness": false,
-    "defaultDifficult": true,
-    "openEdges": [],
-    "defaultDifficultZones": [
-      {
-        "u": 0.548,
-        "v": 0.368
-      },
-      {
-        "u": 0.342,
-        "v": 0.044
-      }
-    ]
-  },
-  "220A": {
-    "isDarkBorder": false,
-    "defaultDarkness": false,
-    "defaultDifficult": true,
-    "openEdges": [],
-    "defaultDifficultZones": [
-      {
-        "u": 0.728,
-        "v": 0.419
-      },
-      {
-        "u": 0.23,
-        "v": 0.849
-      }
-    ]
-  },
-  "220B": {
-    "isDarkBorder": false,
-    "defaultDarkness": false,
-    "defaultDifficult": true,
-    "openEdges": [],
-    "defaultDifficultZones": [
-      {
-        "u": 0.176,
-        "v": 0.723
-      },
-      {
-        "u": 0.34,
-        "v": 0.534
-      }
-    ]
-  },
-  "311A": {
-    "isDarkBorder": false,
-    "defaultDarkness": false,
-    "defaultDifficult": true,
-    "openEdges": [],
-    "defaultDifficultZones": [
-      {
-        "u": 0.572,
-        "v": 0.624
-      },
-      {
-        "u": 0.491,
-        "v": 0.262
-      }
-    ]
-  },
-  "313A": {
-    "isDarkBorder": false,
-    "defaultDarkness": false,
-    "defaultDifficult": true,
-    "openEdges": [],
-    "defaultDifficultZones": [
-      {
-        "u": 0.313,
-        "v": 0.893
-      },
-      {
-        "u": 0.096,
-        "v": 0.303
-      },
-      {
-        "u": 0.868,
-        "v": 0.433
-      },
-      {
-        "u": 0.699,
-        "v": 0.096
-      }
-    ]
-  },
-  "313B": {
-    "isDarkBorder": false,
-    "defaultDarkness": false,
-    "defaultDifficult": true,
-    "openEdges": [],
-    "defaultDifficultZones": [
-      {
-        "u": 0.232,
-        "v": 0.477
-      },
-      {
-        "u": 0.811,
-        "v": 0.179
-      },
-      {
-        "u": 0.287,
-        "v": 0.045
-      }
-    ]
-  },
-  "401A": {
-    "isDarkBorder": false,
-    "defaultDarkness": false,
-    "defaultDifficult": true,
-    "openEdges": [],
-    "defaultDifficultZones": [
-      {
-        "u": 0.252,
-        "v": 0.689
-      },
-      {
-        "u": 0.868,
-        "v": 0.393
-      }
-    ]
-  },
-  "402A": {
-    "isDarkBorder": false,
-    "defaultDarkness": false,
-    "defaultDifficult": true,
-    "openEdges": [],
-    "defaultDifficultZones": [
-      {
-        "u": 0.507,
-        "v": 0.558
-      },
-      {
-        "u": 0.532,
-        "v": 0.04
-      }
-    ]
-  },
-  "212A": {
-    "isDarkBorder": false,
-    "defaultDarkness": true,
-    "openEdges": [],
-    "defaultDarknessZones": [
-      {
-        "u": 0.936,
-        "v": 0.335
-      }
-    ]
-  },
-  "215A": {
-    "isDarkBorder": false,
-    "defaultDarkness": true,
-    "openEdges": [],
-    "defaultDarknessZones": [
-      {
-        "u": 0.284,
-        "v": 0.796
-      },
-      {
-        "u": 0.685,
-        "v": 0.239
-      }
-    ]
-  },
-  "216A": {
-    "isDarkBorder": false,
-    "defaultDarkness": true,
-    "openEdges": [],
-    "defaultDarknessZones": [
-      {
-        "u": 0.862,
-        "v": 0.534
-      }
-    ]
-  },
-  "219A": {
-    "isDarkBorder": false,
-    "defaultDarkness": true,
-    "openEdges": [],
-    "defaultDarknessZones": [
-      {
-        "u": 0.5,
-        "v": 0.5
-      }
-    ]
-  },
-  "221A": {
-    "isDarkBorder": false,
-    "defaultDarkness": true,
-    "openEdges": [],
-    "defaultDarknessZones": [
-      {
-        "u": 0.346,
-        "v": 0.072
-      }
-    ]
-  },
-  "310A": {
-    "isDarkBorder": false,
-    "defaultDarkness": true,
-    "openEdges": [],
-    "defaultDarknessZones": [
-      {
-        "u": 0.416,
-        "v": 0.159
-      }
-    ]
-  },
-  "311B": {
-    "isDarkBorder": false,
-    "defaultDarkness": true,
-    "openEdges": [],
-    "defaultDarknessZones": [
-      {
-        "u": 0.091,
-        "v": 0.28
+        "u": 0.576,
+        "v": 0.542
       }
     ]
   }

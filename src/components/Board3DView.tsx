@@ -18,6 +18,7 @@ import {
   createPassageHighlights3D,
   createRichDioramaForTile,
   createTileHexPlinth3D,
+  createZoneContourOverlay3D,
   createZoneEffect3D,
 } from '../lib/tileDiorama3D';
 
@@ -151,62 +152,6 @@ const WATER_FRAGMENT_SHADER = `
 
     float alpha = smoothstep(0.08, 0.28, mask) * 0.86;
     gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-/** Atmospheric drifting Middle-earth mist shader (hugs exact tile alpha silhouette!) */
-const MIST_VERTEX_SHADER = `
-  varying vec2 vUv;
-  varying vec3 vWorldPos;
-  void main() {
-    vUv = uv;
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldPos = wp.xyz;
-    gl_Position = projectionMatrix * viewMatrix * wp;
-  }
-`;
-
-const MIST_FRAGMENT_SHADER = `
-  varying vec2 vUv;
-  varying vec3 vWorldPos;
-  uniform sampler2D uTileAlpha;
-  uniform float uTime;
-
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-  }
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = hash(i);
-    float b = hash(i + vec2(1.0, 0.0));
-    float c = hash(i + vec2(0.0, 1.0));
-    float d = hash(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-  }
-  float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 4; i++) {
-      v += a * noise(p);
-      p *= 2.03;
-      a *= 0.5;
-    }
-    return v;
-  }
-
-  void main() {
-    float tileA = texture2D(uTileAlpha, vUv).a;
-    if (tileA < 0.35) discard;
-
-    vec2 p1 = vWorldPos.xz * 0.55 + vec2(uTime * 0.09, uTime * 0.05);
-    vec2 p2 = vWorldPos.xz * 0.95 - vec2(uTime * 0.06, -uTime * 0.07);
-    float wisps = fbm(p1) * 0.6 + fbm(p2) * 0.4;
-
-    vec3 mistColor = mix(vec3(0.09, 0.12, 0.15), vec3(0.34, 0.40, 0.46), wisps);
-    float alpha = (0.48 + wisps * 0.38) * smoothstep(0.35, 0.8, tileA);
-    gl_FragColor = vec4(mistColor, alpha);
   }
 `;
 
@@ -1303,7 +1248,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
 
     const textureLoader = new THREE.TextureLoader();
     const waterShaderMaterials: THREE.ShaderMaterial[] = [];
-    const mistShaderMaterials: THREE.ShaderMaterial[] = [];
     const flagShaderMaterials: THREE.ShaderMaterial[] = [];
     const swayingTrees: Array<{ obj: THREE.Object3D; phase: number; amp: number }> = [];
     const dioramaAnimated: DioramaAnimatedItem[] = [];
@@ -1393,24 +1337,26 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           tileGroup.add(terrainMesh);
           clickableTileMeshes.push(terrainMesh);
 
-          // Realistic GLSL Animated Water Shader — sits cleanly INSIDE the carved riverbed (y=-0.18) and BELOW riverbanks (y=+0.12)!
-          const waterMat = new THREE.ShaderMaterial({
-            vertexShader: WATER_VERTEX_SHADER,
-            fragmentShader: WATER_FRAGMENT_SHADER,
-            transparent: true,
-            depthWrite: false,
-            uniforms: {
-              uWaterMask: { value: waterTex },
-              uTime: { value: 0 },
-              uFogged: { value: isFog ? 1.0 : 0.0 },
-            },
-          });
-          const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH, 48, 48), waterMat);
-          waterMesh.rotation.x = -Math.PI / 2;
-          waterMesh.position.y = -0.02;
-          waterMesh.renderOrder = 2;
-          tileGroup.add(waterMesh);
-          waterShaderMaterials.push(waterMat);
+          // Realistic GLSL Animated Water Shader — ONLY on explored tiles (unexplored tiles stay pure crisp B&W + flag!)
+          if (!isFog) {
+            const waterMat = new THREE.ShaderMaterial({
+              vertexShader: WATER_VERTEX_SHADER,
+              fragmentShader: WATER_FRAGMENT_SHADER,
+              transparent: true,
+              depthWrite: false,
+              uniforms: {
+                uWaterMask: { value: waterTex },
+                uTime: { value: 0 },
+                uFogged: { value: 0.0 },
+              },
+            });
+            const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH, 48, 48), waterMat);
+            waterMesh.rotation.x = -Math.PI / 2;
+            waterMesh.position.y = -0.02;
+            waterMesh.renderOrder = 2;
+            tileGroup.add(waterMesh);
+            waterShaderMaterials.push(waterMat);
+          }
 
           // Rich 3D Diorama Scenery across ALL 83 Journey tiles (revealed when explored; clears automatically under Heroes!)
           if (showDioramaProps && !isFog) {
@@ -1431,8 +1377,19 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
             if (passages3D) tileGroup.add(passages3D);
           }
 
-          // Per-zone Darkness (Ténèbres) & Difficult Terrain (Sol accidenté) localized auras + official medallions!
+          // Per-zone Darkness (Ténèbres) & Difficult Terrain (Sol accidenté):
+          // 1) Full-zone glowing orange/violet contour hugging the exact 3D terrain & zone divider lines
+          // 2) Crisp official medallion pin in every affected zone
           if (!isFog && zoneEffects.length > 0) {
+            const contourOverlay = createZoneContourOverlay3D(
+              key,
+              asset.src,
+              heightTex,
+              planeW,
+              planeH,
+              zoneEffects
+            );
+            tileGroup.add(contourOverlay);
             for (const ze of zoneEffects) {
               const eff3D = createZoneEffect3D(ze.kind, ze.u, ze.v, planeW, planeH, dioramaAnimated);
               tileGroup.add(eff3D);
@@ -1455,6 +1412,22 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           topMesh.userData.tileUid = tile.uid;
           tileGroup.add(topMesh);
           clickableTileMeshes.push(topMesh);
+
+          if (!isFog && zoneEffects.length > 0) {
+            const contourOverlay = createZoneContourOverlay3D(
+              key,
+              asset.src,
+              null,
+              planeW,
+              planeH,
+              zoneEffects
+            );
+            tileGroup.add(contourOverlay);
+            for (const ze of zoneEffects) {
+              const eff3D = createZoneEffect3D(ze.kind, ze.u, ze.v, planeW, planeH, dioramaAnimated);
+              tileGroup.add(eff3D);
+            }
+          }
         }
 
         // Solid 3D Beveled Hexagonal Plinth for Journey tiles OR Floating Cliff Island Diorama for Battle Boards (C1/C2)!
@@ -1763,7 +1736,6 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       const elapsed = clock.getElapsedTime();
 
       for (const wm of waterShaderMaterials) wm.uniforms.uTime.value = elapsed;
-      for (const mm of mistShaderMaterials) mm.uniforms.uTime.value = elapsed;
       for (const fm of flagShaderMaterials) fm.uniforms.uTime.value = elapsed;
 
       // Hero / Base Priority over Scenery: smoothly clear any tree/bush/house/rock within 0.95 units of a Hero!
