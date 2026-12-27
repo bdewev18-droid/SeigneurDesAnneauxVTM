@@ -326,6 +326,13 @@ export interface GameSession {
   party: HeroState[];
   board: BoardState;
   updatedAt: string;
+  /** Per-section timestamps for conflict-free live multi-browser sync */
+  sectionUpdatedAt?: {
+    board?: string;
+    notes?: string;
+    relations?: string;
+    meta?: string;
+  };
 }
 
 export interface CustomTileAsset {

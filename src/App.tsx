@@ -20,22 +20,48 @@ import { HomeScreen } from './components/HomeScreen';
 import { BoardSimulator } from './components/BoardSimulator';
 import { NotesView } from './components/NotesView';
 import { RelationChartView } from './components/RelationChartView';
-import { Map as MapIcon, BookOpen, Network, CheckCircle2, Trophy } from 'lucide-react';
+import { Map as MapIcon, BookOpen, Network, CheckCircle2, Trophy, ExternalLink } from 'lucide-react';
 import { Language, loadLanguage, saveLanguage } from './lib/i18n';
 import { buildChapterStartingTiles, TOTAL_CHAPTERS } from './data/chapterPresets';
+import {
+  createLiveSyncHandle,
+  LiveSyncHandle,
+  mergeSessionSmart,
+  stampSessionSections,
+} from './lib/realtimeSync';
+
+function getInitialUrlParams(): { sessionId: string | null; tab: 'board' | 'notes' | 'relations' | null } {
+  if (typeof window === 'undefined') return { sessionId: null, tab: null };
+  const params = new URLSearchParams(window.location.search);
+  const rawTab = params.get('tab');
+  const tab = rawTab === 'board' || rawTab === 'notes' || rawTab === 'relations' ? rawTab : null;
+  const sessionId = params.get('session') || null;
+  return { sessionId, tab };
+}
 
 export function App() {
-  const [view, setView] = useState<'home' | 'board'>('home');
-  const [activeTab, setActiveTab] = useState<'board' | 'notes' | 'relations'>('board');
+  const initialUrl = useRef(getInitialUrlParams()).current;
+  const [view, setView] = useState<'home' | 'board'>(() =>
+    initialUrl.sessionId || initialUrl.tab ? 'board' : 'home'
+  );
+  const [activeTab, setActiveTab] = useState<'board' | 'notes' | 'relations'>(
+    () => initialUrl.tab || 'board'
+  );
   const [lang, setLang] = useState<Language>(() => loadLanguage());
   const [sessions, setSessions] = useState<GameSession[]>(() => loadLocalSessions());
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(() => loadActiveSessionId());
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(
+    () => initialUrl.sessionId || loadActiveSessionId()
+  );
 
   const [user, setUser] = useState<User | null>(null);
   const [syncStatus, setSyncStatus] = useState<'local' | 'syncing' | 'synced' | 'error'>('local');
   const [lastSyncResult, setLastSyncResult] = useState<CloudSyncResult | null>(null);
 
   const syncTimerRef = useRef<number | null>(null);
+  const clientIdRef = useRef<string>(uid());
+  const liveSyncRef = useRef<LiveSyncHandle | null>(null);
+  const sessionsRef = useRef<GameSession[]>(sessions);
+  sessionsRef.current = sessions;
 
   const activeSession =
     sessions.find((s) => s.id === activeSessionId) || sessions[0] || null;
@@ -69,7 +95,43 @@ export function App() {
     };
   }, []);
 
-  // Load cloud sessions on sign-in and merge by updatedAt
+  // Helper: merge a single incoming remote session into local state without losing concurrent edits
+  const applyRemoteSession = useCallback((remote: GameSession) => {
+    setSessions((local) => {
+      const idx = local.findIndex((s) => s.id === remote.id);
+      if (idx === -1) {
+        return [remote, ...local].sort(
+          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        );
+      }
+      const { merged, changed } = mergeSessionSmart(local[idx], remote);
+      if (!changed) return local;
+      const next = [...local];
+      next[idx] = merged;
+      return next;
+    });
+  }, []);
+
+  const applyRemoteDelete = useCallback((sessionId: string) => {
+    setSessions((local) => local.filter((s) => s.id !== sessionId));
+  }, []);
+
+  // Live multi-tab (BroadcastChannel) + multi-browser (Supabase Realtime Broadcast) sync
+  useEffect(() => {
+    const handle = createLiveSyncHandle(
+      user?.id ?? null,
+      clientIdRef.current,
+      applyRemoteSession,
+      applyRemoteDelete
+    );
+    liveSyncRef.current = handle;
+    return () => {
+      handle.close();
+      liveSyncRef.current = null;
+    };
+  }, [user?.id, applyRemoteSession, applyRemoteDelete]);
+
+  // Load cloud sessions on sign-in, poll gently every 5s, and refresh on window focus
   useEffect(() => {
     if (!user) {
       setSyncStatus('local');
@@ -78,9 +140,10 @@ export function App() {
     }
 
     let cancelled = false;
-    setSyncStatus('syncing');
 
-    fetchCloudSessions(user).then(({ sessions: cloudSessions, sync }) => {
+    const pullFromCloud = async (showSpinner = false) => {
+      if (showSpinner) setSyncStatus('syncing');
+      const { sessions: cloudSessions, sync } = await fetchCloudSessions(user);
       if (cancelled) return;
       setLastSyncResult(sync);
       if (!sync.ok) {
@@ -89,36 +152,67 @@ export function App() {
       }
 
       setSessions((local) => {
-        const merged = new Map<string, GameSession>();
-        for (const s of local) merged.set(s.id, s);
+        const mergedMap = new Map<string, GameSession>();
+        for (const s of local) mergedMap.set(s.id, s);
+        let anyChange = false;
         for (const c of cloudSessions) {
-          const existing = merged.get(c.id);
-          if (!existing || new Date(c.updatedAt) > new Date(existing.updatedAt)) {
-            merged.set(c.id, c);
+          const existing = mergedMap.get(c.id);
+          if (!existing) {
+            mergedMap.set(c.id, c);
+            anyChange = true;
+          } else {
+            const { merged, changed } = mergeSessionSmart(existing, c);
+            if (changed) {
+              mergedMap.set(c.id, merged);
+              anyChange = true;
+            }
           }
         }
-        return Array.from(merged.values()).sort(
+        if (!anyChange) return local;
+        return Array.from(mergedMap.values()).sort(
           (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
         );
       });
       setSyncStatus('synced');
-    });
+    };
+
+    pullFromCloud(true);
+
+    // Background safety-net poll every 5s (only when tab is visible)
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        pullFromCloud(false);
+      }
+    }, 5000);
+
+    const onFocus = () => pullFromCloud(false);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') pullFromCloud(false);
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
 
     return () => {
       cancelled = true;
+      window.clearInterval(pollId);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
     };
   }, [user]);
 
   const scheduleCloudSync = useCallback(
-    (sessionToSync: GameSession) => {
+    (sessionId: string) => {
       if (!user) return;
       if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
       setSyncStatus('syncing');
       syncTimerRef.current = window.setTimeout(async () => {
-        const result = await upsertCloudSession(user, sessionToSync);
+        // Always upsert the LATEST merged version from sessionsRef so concurrent edits from another browser are preserved!
+        const latest = sessionsRef.current.find((s) => s.id === sessionId);
+        if (!latest) return;
+        const result = await upsertCloudSession(user, latest);
         setLastSyncResult(result);
         setSyncStatus(result.ok ? 'synced' : 'error');
-      }, 900);
+      }, 650);
     },
     [user]
   );
@@ -126,12 +220,13 @@ export function App() {
   const handleUpdateSession = useCallback(
     (updater: (s: GameSession) => GameSession) => {
       if (!activeSession) return;
-      const updated: GameSession = {
-        ...updater(activeSession),
-        updatedAt: new Date().toISOString(),
-      };
+      const nowIso = new Date().toISOString();
+      const rawNext = updater(activeSession);
+      const updated = stampSessionSections(activeSession, rawNext, nowIso);
       setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-      scheduleCloudSync(updated);
+      // Broadcast immediately to other open tabs / browsers (<50ms)!
+      liveSyncRef.current?.sendSession(updated);
+      scheduleCloudSync(updated.id);
     },
     [activeSession, scheduleCloudSync]
   );
@@ -148,7 +243,8 @@ export function App() {
     setActiveSessionId(session.id);
     setView('board');
     setPendingChapterChoice({ chapter: session.chapter ?? 1 });
-    scheduleCloudSync(session);
+    liveSyncRef.current?.sendSession(session);
+    scheduleCloudSync(session.id);
   };
 
   const handleSelectChapterBoardType = (chosenMap: 'journey' | 'battle') => {
@@ -207,6 +303,7 @@ export function App() {
   const handleDeleteSession = async (id: string) => {
     setSessions((prev) => prev.filter((s) => s.id !== id));
     if (activeSessionId === id) setActiveSessionId(null);
+    liveSyncRef.current?.sendDelete(id);
     if (user) {
       await deleteCloudSession(user, id);
     }
@@ -352,6 +449,26 @@ export function App() {
             </button>
 
             <div className="w-px h-7 bg-stone-800 mx-0.5 sm:mx-2 shrink-0" />
+
+            {/* Desktop 1-click dual-window launcher (e.g. open Notes/Organigramme in a 2nd window synced live!) */}
+            <button
+              onClick={() => {
+                const targetTab = activeTab === 'board' ? 'notes' : 'board';
+                const url = `${window.location.origin}${window.location.pathname}?session=${encodeURIComponent(
+                  activeSession.id
+                )}&tab=${targetTab}`;
+                window.open(url, '_blank', 'noopener');
+              }}
+              className="hidden md:flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-stone-900/90 hover:bg-amber-950/50 border border-stone-700/80 hover:border-amber-500/45 text-stone-300 hover:text-amber-200 text-xs font-medium transition cursor-pointer shrink-0"
+              title={
+                activeTab === 'board'
+                  ? 'Ouvrir Notes & Organigramme dans une 2e fenêtre synchronisée en direct'
+                  : 'Ouvrir le Plateau dans une 2e fenêtre synchronisée en direct'
+              }
+            >
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              <span>{activeTab === 'board' ? 'Notes (2e fenêtre)' : 'Plateau (2e fenêtre)'}</span>
+            </button>
 
             {activeSession.status === 'completed' ? (
               <span className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 py-1.5 px-2.5 sm:px-3 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 text-[10px] sm:text-xs font-bold shrink-0">
