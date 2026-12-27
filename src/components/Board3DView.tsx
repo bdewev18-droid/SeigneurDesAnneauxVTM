@@ -14,6 +14,7 @@ import {
 } from '../lib/battleElements3D';
 import {
   DioramaAnimatedItem,
+  createBattleBoardDiorama3D,
   createDarknessEffect3D,
   createDifficultTerrainEffect3D,
   createPassageHighlights3D,
@@ -1469,26 +1470,13 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           clickableTileMeshes.push(topMesh);
         }
 
-        // Solid 3D Beveled Hexagonal Plinth for Journey tiles (interlocking tabletop terrain base!)
+        // Solid 3D Beveled Hexagonal Plinth for Journey tiles OR Floating Cliff Island Diorama for Battle Boards (C1/C2)!
         const hexPlinth = !key.startsWith('C') ? createTileHexPlinth3D(asset) : null;
         if (hexPlinth) {
           tileGroup.add(hexPlinth);
         } else {
-          // Fallback tactile thickness slabs for Battle Boards (C1A / C1B)
-          const underMat = new THREE.MeshStandardMaterial({
-            map: tex,
-            transparent: true,
-            alphaTest: 0.35,
-            color: isSelectedTile ? 0xb58328 : 0x241f18,
-            roughness: 0.95,
-          });
-          for (const dy of [-0.06, -0.13, -0.20, -0.27]) {
-            const slab = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), underMat);
-            slab.rotation.x = -Math.PI / 2;
-            slab.position.y = dy;
-            slab.castShadow = true;
-            tileGroup.add(slab);
-          }
+          const battleDiorama = createBattleBoardDiorama3D(key, planeW, planeH, dioramaAnimated);
+          tileGroup.add(battleDiorama);
         }
 
         // Atmospheric Drifting Fog of War Shader (hugs exact tile silhouette, NO black spheres!)

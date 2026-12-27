@@ -391,8 +391,20 @@ export const TILE_CATALOG: TileTemplate[] = [
       [0, 1], [1, 1], [2, 1], [3, 1],
       [0, 2], [1, 2], [2, 2], [3, 2],
     ],
-    sideA: { label: 'Plateau Combat — Herbe (Recto)', biome: 'battle_outdoor', features: ['Extérieur', 'Duplicable'] },
-    sideB: { label: 'Plateau Combat — Pavés (Verso)', biome: 'battle_indoor', features: ['Intérieur', 'Duplicable'] },
+    sideA: { label: 'Herbe — Épuré', biome: 'battle_outdoor', features: ['Extérieur', 'Épuré'] },
+    sideB: { label: 'Pavés — Épuré', biome: 'battle_indoor', features: ['Intérieur', 'Épuré'] },
+  },
+  {
+    code: 'C2',
+    boardType: 'battle',
+    expansion: 'base',
+    cells: [
+      [0, 0], [1, 0], [2, 0], [3, 0],
+      [0, 1], [1, 1], [2, 1], [3, 1],
+      [0, 2], [1, 2], [2, 2], [3, 2],
+    ],
+    sideA: { label: 'Herbe — Clairière & Forêt', biome: 'battle_outdoor', features: ['Extérieur', 'Décors 3D'] },
+    sideB: { label: 'Pavés — Cour & Ruines', biome: 'battle_indoor', features: ['Intérieur', 'Décors 3D'] },
   },
 ];
 

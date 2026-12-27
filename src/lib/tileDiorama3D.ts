@@ -826,7 +826,6 @@ export function createDarknessEffect3D(
   group.add(badgeGroup);
   return group;
 }
-
 let cachedDifficultTileTex: THREE.Texture | null = null;
 function getDifficultTileEmblemTexture(): THREE.Texture {
   if (cachedDifficultTileTex) return cachedDifficultTileTex;
@@ -933,5 +932,298 @@ export function createDifficultTerrainEffect3D(
   badgeGroup.add(halo);
 
   group.add(badgeGroup);
+  return group;
+}
+
+/**
+ * Builds the official floating cliff-island plinth + scenic perimeter diorama for Battle Maps:
+ * - C1A / C1B: Clean minimalist floating earthen cliff island
+ * - C2A: Lush Forest Clearing (pines, broadleaf trees, ferns, boulders, golden sunbeams)
+ * - C2B: Ruined Courtyard / Tavern (stone masonry walls, wooden doorway, timber fence, glowing lantern post, shrubs)
+ * All scenery is strictly positioned around the OUTER perimeter so the 3x3 grid stays 100% playable!
+ */
+export function createBattleBoardDiorama3D(
+  key: string,
+  planeW: number,
+  planeH: number,
+  animated: DioramaAnimatedItem[]
+): THREE.Group {
+  const group = new THREE.Group();
+  const halfW = planeW / 2;
+  const halfH = planeH / 2;
+  const isGreen = key.endsWith('A');
+  const isDecorated = key.startsWith('C2');
+
+  // 1) Floating Sculpted Earthen Cliff Island Plinth (tapered cliff faces underneath the board)
+  const cliffTopW = planeW + 0.34;
+  const cliffTopH = planeH + 0.34;
+  const cliffDepth = 1.65;
+
+  const cliffGeo = new THREE.BoxGeometry(cliffTopW, cliffDepth, cliffTopH, 8, 4, 8);
+  const pos = cliffGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    // Taper inward toward the bottom of the floating island + add rocky cliff crags
+    const tDown = (cliffDepth / 2 - vy) / cliffDepth; // 0 at top, 1 at bottom
+    const taper = 1.0 - tDown * 0.16;
+    const jitter =
+      tDown > 0.05
+        ? (Math.sin(vx * 2.7 + vz * 1.9 + vy * 3.1) * 0.14 +
+            Math.cos(vx * 4.3 - vz * 3.7) * 0.08) *
+          Math.sin(tDown * Math.PI)
+        : 0;
+    pos.setXYZ(i, vx * taper + jitter, vy, vz * taper + jitter);
+  }
+  cliffGeo.computeVertexNormals();
+
+  const cliffMat = new THREE.MeshStandardMaterial({
+    color: isGreen ? 0x5c3e24 : 0x543a24,
+    roughness: 0.96,
+    metalness: 0.03,
+    flatShading: true,
+  });
+  const cliffMesh = new THREE.Mesh(cliffGeo, cliffMat);
+  cliffMesh.position.y = 0.05 - cliffDepth / 2;
+  cliffMesh.receiveShadow = true;
+  cliffMesh.castShadow = true;
+  group.add(cliffMesh);
+
+  // Top grassy / earthy rim lip hugging the outer edge
+  const rimMat = new THREE.MeshStandardMaterial({
+    color: isGreen ? 0x3b4f26 : 0x52463a,
+    roughness: 0.92,
+  });
+  const rimMesh = new THREE.Mesh(new THREE.BoxGeometry(planeW + 0.38, 0.08, planeH + 0.38), rimMat);
+  rimMesh.position.y = 0.025;
+  rimMesh.receiveShadow = true;
+  group.add(rimMesh);
+
+  // Helper: layered pine tree
+  const addPine = (x: number, z: number, scale = 1.0) => {
+    const t = new THREE.Group();
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06 * scale, 0.10 * scale, 0.55 * scale, 6),
+      new THREE.MeshStandardMaterial({ color: 0x4a311e, roughness: 0.95 })
+    );
+    trunk.position.y = 0.27 * scale;
+    trunk.castShadow = true;
+    t.add(trunk);
+
+    const needleColors = [0x2b451c, 0x365722, 0x456b2a];
+    for (let k = 0; k < 3; k++) {
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry((0.52 - k * 0.11) * scale, (0.78 - k * 0.10) * scale, 7),
+        new THREE.MeshStandardMaterial({ color: needleColors[k], roughness: 0.9, flatShading: true })
+      );
+      cone.position.y = (0.68 + k * 0.42) * scale;
+      cone.rotation.y = k * 0.7;
+      cone.castShadow = true;
+      t.add(cone);
+    }
+    t.position.set(x, 0.06, z);
+    group.add(t);
+    animated.push({ obj: t, kind: 'sway', phase: x * 0.7 + z * 0.5, baseY: 0.06 });
+  };
+
+  // Helper: broadleaf tree
+  const addBroadleaf = (x: number, z: number, scale = 1.0) => {
+    const t = new THREE.Group();
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07 * scale, 0.12 * scale, 0.95 * scale, 6),
+      new THREE.MeshStandardMaterial({ color: 0x523b26, roughness: 0.95 })
+    );
+    trunk.position.y = 0.47 * scale;
+    trunk.castShadow = true;
+    t.add(trunk);
+
+    const canopyMat = new THREE.MeshStandardMaterial({
+      color: 0x4c6928,
+      roughness: 0.9,
+      flatShading: true,
+    });
+    const offsets: Array<[number, number, number, number]> = [
+      [0, 1.15, 0, 0.48],
+      [-0.28, 0.98, 0.18, 0.34],
+      [0.26, 1.02, -0.15, 0.36],
+    ];
+    for (const [ox, oy, oz, r] of offsets) {
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r * scale, 1), canopyMat);
+      puff.position.set(ox * scale, oy * scale, oz * scale);
+      puff.castShadow = true;
+      t.add(puff);
+    }
+    t.position.set(x, 0.06, z);
+    group.add(t);
+    animated.push({ obj: t, kind: 'sway', phase: x * 1.1 - z * 0.4, baseY: 0.06 });
+  };
+
+  // Helper: perimeter bush / fern clump
+  const addBush = (x: number, z: number, scale = 1.0, col = 0x3b5c22) => {
+    const b = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.28 * scale, 1),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.92, flatShading: true })
+    );
+    b.scale.set(1.25, 0.72, 1.15);
+    b.position.set(x, 0.16 * scale, z);
+    b.castShadow = true;
+    group.add(b);
+  };
+
+  // Helper: perimeter rock
+  const addRock = (x: number, z: number, scale = 1.0, col = 0x8f7e68) => {
+    const r = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.28 * scale, 0),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.95, flatShading: true })
+    );
+    r.scale.set(1.0, 1.25, 0.9);
+    r.position.set(x, 0.22 * scale, z);
+    r.rotation.set(0.2, x * 1.3, 0.15);
+    r.castShadow = true;
+    group.add(r);
+  };
+
+  if (!isDecorated) {
+    // C1A / C1B (Épuré) — just a few subtle corner rocks/moss tufts
+    addRock(-halfW - 0.08, -halfH - 0.08, 0.65);
+    addRock(halfW + 0.08, -halfH - 0.08, 0.6);
+    if (isGreen) {
+      addBush(-halfW - 0.1, halfH + 0.06, 0.75, 0x3d5c24);
+      addBush(halfW + 0.08, halfH + 0.08, 0.7, 0x466628);
+    }
+    return group;
+  }
+
+  if (isGreen) {
+    // --- C2A: CLAIRIÈRE & FORÊT (Official Screenshot 1 style!) ---
+    // Back edge trees & boulders
+    addBroadleaf(-halfW - 0.05, -halfH - 0.12, 1.05);
+    addPine(-halfW * 0.42, -halfH - 0.16, 1.15);
+    addRock(-halfW * 0.10, -halfH - 0.14, 1.15, 0x9c8666);
+    addPine(halfW * 0.32, -halfH - 0.16, 1.25);
+    addBroadleaf(halfW * 0.65, -halfH - 0.12, 1.1);
+    addPine(halfW + 0.10, -halfH * 0.35, 1.0);
+
+    // Lush ferns & shrubs framing the perimeter
+    const bushCoords: Array<[number, number, number]> = [
+      [-halfW - 0.12, -halfH * 0.55, 0.95],
+      [-halfW - 0.12, 0.1, 0.85],
+      [-halfW - 0.10, halfH * 0.72, 1.05],
+      [-halfW * 0.62, halfH + 0.10, 0.95],
+      [-halfW * 0.12, halfH + 0.12, 0.85],
+      [halfW * 0.45, halfH + 0.10, 1.0],
+      [halfW + 0.10, halfH * 0.55, 0.9],
+      [halfW + 0.12, halfH * 0.05, 0.85],
+      [halfW * 0.05, -halfH - 0.12, 0.95],
+      [-halfW * 0.72, -halfH - 0.12, 0.9],
+    ];
+    bushCoords.forEach(([bx, bz, bs], idx) =>
+      addBush(bx, bz, bs, idx % 2 === 0 ? 0x3b5e20 : 0x52752c)
+    );
+    addRock(-halfW - 0.12, halfH * 0.35, 0.95, 0x9c8868);
+    addRock(halfW + 0.10, halfH * 0.78, 0.85, 0x8f7d62);
+
+    // Soft diagonal golden sunbeams streaming down over the clearing
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xffe9a8,
+      transparent: true,
+      opacity: 0.075,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    for (let i = 0; i < 3; i++) {
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 7.5), beamMat);
+      beam.position.set(-1.1 + i * 1.15, 3.2, -halfH * 0.35);
+      beam.rotation.set(0.18, 0.32, -0.26);
+      group.add(beam);
+    }
+  } else {
+    // --- C2B: COUR & RUINES / TAVERNE (Official Screenshot 2 style!) ---
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x8c8172, roughness: 0.94, flatShading: true });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x593920, roughness: 0.9 });
+    const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x3d2614, roughness: 0.92 });
+
+    // Back-right ruined stone wall + wooden doorway
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(planeW * 0.44, 1.05, 0.24), wallMat);
+    backWall.position.set(halfW * 0.34, 0.56, -halfH - 0.08);
+    backWall.castShadow = true;
+    backWall.receiveShadow = true;
+    group.add(backWall);
+
+    // Timber posts behind the stone wall
+    for (const px of [halfW * 0.12, halfW * 0.58, halfW * 0.92]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.45, 0.14), woodMat);
+      post.position.set(px, 0.76, -halfH - 0.18);
+      post.castShadow = true;
+      group.add(post);
+    }
+
+    // Wooden plank doorway at back-right corner
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.25, 0.12), darkWoodMat);
+    door.position.set(halfW * 0.78, 0.66, -halfH - 0.06);
+    door.castShadow = true;
+    group.add(door);
+
+    // Right-side low ruined wall segments
+    const rightWall1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.92, planeH * 0.28), wallMat);
+    rightWall1.position.set(halfW + 0.08, 0.50, -halfH * 0.58);
+    rightWall1.castShadow = true;
+    group.add(rightWall1);
+
+    const rightWall2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.68, planeH * 0.34), wallMat);
+    rightWall2.position.set(halfW + 0.08, 0.38, halfH * 0.55);
+    rightWall2.castShadow = true;
+    group.add(rightWall2);
+
+    // Front low crumbled stone parapet + creeping bushes
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(planeW * 0.46, 0.48, 0.26), wallMat);
+    frontWall.position.set(-halfW * 0.18, 0.28, halfH + 0.08);
+    frontWall.castShadow = true;
+    group.add(frontWall);
+
+    // Left wooden fence & hanging lantern post (warm flickering light!)
+    for (const fz of [-halfH * 0.85, -halfH * 0.15, halfH * 0.65]) {
+      const fPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.75, 0.12), woodMat);
+      fPost.position.set(-halfW - 0.10, 0.42, fz);
+      fPost.castShadow = true;
+      group.add(fPost);
+    }
+    const fenceRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, planeH * 0.72), woodMat);
+    fenceRail.position.set(-halfW - 0.10, 0.54, -halfH * 0.5);
+    group.add(fenceRail);
+
+    // Tall lantern gallows post at back-left corner
+    const lanternPole = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.95, 0.14), woodMat);
+    lanternPole.position.set(-halfW - 0.12, 1.0, -halfH - 0.05);
+    lanternPole.castShadow = true;
+    group.add(lanternPole);
+
+    const lanternArm = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.10, 0.10), woodMat);
+    lanternArm.position.set(-halfW + 0.12, 1.88, -halfH - 0.05);
+    group.add(lanternArm);
+
+    const lanternGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.10, 0.08, 0.22, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffd27d })
+    );
+    lanternGlass.position.set(-halfW + 0.34, 1.68, -halfH - 0.05);
+    group.add(lanternGlass);
+
+    const lanternLight = new THREE.PointLight(0xffb84d, 1.9, 7.5);
+    lanternLight.position.set(-halfW + 0.34, 1.62, -halfH - 0.05);
+    group.add(lanternLight);
+
+    // Perimeter bushes & corner stones
+    addRock(-halfW - 0.14, -halfH + 0.35, 0.9, 0x9c8b70);
+    addRock(-halfW * 0.35, -halfH - 0.14, 0.85, 0x9c8b70);
+    addBush(-halfW - 0.08, halfH + 0.08, 0.9, 0x3f6124);
+    addBush(-halfW * 0.25, halfH + 0.14, 0.85, 0x4c702c);
+    addBush(halfW * 0.42, halfH + 0.12, 0.95, 0x3b5c22);
+    addBush(halfW + 0.12, halfH * 0.85, 0.8, 0x4c702c);
+    addBush(halfW + 0.12, -halfH * 0.15, 0.75, 0x3f6124);
+  }
+
   return group;
 }

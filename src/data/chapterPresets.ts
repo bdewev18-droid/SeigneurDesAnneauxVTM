@@ -34,16 +34,33 @@ export const CHAPTER_PRESETS: ChapterPreset[] = [
     tiles: [{ code: '302', side: 'A', gridX: 0, gridY: 0, rotation: 0, explored: true }],
   },
   {
-    // À la Poursuite de la Couronne de Braise — Chapitre 1 : 2 plateaux combat verts (C1A) côte à côte,
+    // À la Poursuite de la Couronne de Braise — Chapitre 1 : 2 plateaux combat verts (Clairière) côte à côte,
     // héros dans la case en bas à gauche du plateau gauche.
     campaignId: 'hunt_ember_crown',
     chapter: 1,
     startingMap: 'battle',
     heroSpawn: { x: 98, y: 491 },
     tiles: [
-      { code: 'C1', side: 'A', gridX: 0, gridY: 0, rotation: 0, explored: true },
-      { code: 'C1', side: 'A', gridX: 3.7, gridY: 0, rotation: 0, explored: true },
+      { code: 'C2', side: 'A', gridX: 0, gridY: 0, rotation: 0, explored: true },
+      { code: 'C2', side: 'A', gridX: 3.7, gridY: 0, rotation: 0, explored: true },
     ],
+  },
+  {
+    // Sombres Chemins — Chapitre 1 : tuile 402A seule, héros dans la zone la plus rocheuse (haut-gauche).
+    campaignId: 'shadowed_paths',
+    chapter: 1,
+    startingMap: 'journey',
+    heroSpawn: { x: 169, y: 147 },
+    tiles: [{ code: '402', side: 'A', gridX: 0, gridY: 0, rotation: 0, explored: true }],
+  },
+  {
+    // Guerre Ouverte — Chapitre 1 : 1 seul plateau combat face marron (Cour & Ruines),
+    // héros dans la zone basse en bas à gauche.
+    campaignId: 'spreading_war',
+    chapter: 1,
+    startingMap: 'battle',
+    heroSpawn: { x: 98, y: 491 },
+    tiles: [{ code: 'C2', side: 'B', gridX: 0, gridY: 0, rotation: 0, explored: true }],
   },
 ];
 
