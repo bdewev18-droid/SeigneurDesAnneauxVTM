@@ -222,6 +222,7 @@ export interface EnemyTemplate {
   speed: number;
   color: string;
   isBoss?: boolean;
+  image?: string;
 }
 
 export interface PlacedToken {

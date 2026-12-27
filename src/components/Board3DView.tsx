@@ -20,6 +20,7 @@ import {
   createTileHexPlinth3D,
   createZoneContourOverlay3D,
   createZoneEffect3D,
+  preloadOrigTileImage,
 } from '../lib/tileDiorama3D';
 
 const grayscaleTileTexCache = new Map<string, THREE.Texture>();
@@ -1256,6 +1257,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     const clickableFlagGroups: THREE.Object3D[] = [];
     const clickableOtherTokens: THREE.Object3D[] = [];
     const heroGroups = new Map<string, THREE.Group>();
+    const enemyGroups = new Map<string, THREE.Group>();
     const animatedElements: AnimatedElementRef[] = [];
     const tileByUid = new Map<string, PlacedTile>();
 
@@ -1442,6 +1444,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         // Unexplored tile: pure crisp black-and-white / parchment-grayscale artwork (100% readable, NO opaque fog cloud!)
         // + Waving 3D Exploration Flag planted right where the compass is!
         if (isFog) {
+          if (zoneEffects.length > 0) preloadOrigTileImage(asset.src);
           const flagU = info3D?.flagU ?? 0.5;
           const flagV = info3D?.flagV ?? 0.5;
           const flagLocalX = (flagU - 0.5) * planeW;
@@ -1516,15 +1519,22 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       } else {
         const other3D = createDetailedToken3D(tok, tok.uid === selectedTokenUid, animatedElements);
         other3D.position.set(tx, isBattleBoard ? 0.34 : 0.16, tz);
+        if (tok.category === 'enemy') {
+          other3D.userData.isEnemy = true;
+          other3D.userData.enemyLabel = tok.label;
+          enemyGroups.set(tok.uid, other3D);
+        }
         scene.add(other3D);
         clickableOtherTokens.push(other3D);
       }
     }
 
-    // Walking Animation State (multi-waypoint tile-hugging path)
+    // Walking Animation State (multi-waypoint tile-hugging path for both Heroes AND Enemies!)
     let activeWalk: {
       uid: string;
       heroLabel: string;
+      isEnemy: boolean;
+      baseY: number;
       group: THREE.Group;
       waypoints: THREE.Vector3[];
       cumLens: number[];
@@ -1536,18 +1546,20 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
     } | null = null;
 
     const startHeroWalk = (
-      heroUid: string,
-      heroGroup: THREE.Group,
+      moverUid: string,
+      moverGroup: THREE.Group,
       end: THREE.Vector3,
       target2D: { x: number; y: number },
       targetTileUid: string | undefined,
-      statusMsg: string
+      statusMsg: string,
+      isEnemy = false
     ) => {
-      const start = heroGroup.position.clone();
-      start.y = heroBaseY;
-      const leveledEnd = new THREE.Vector3(end.x, heroBaseY, end.z);
+      const moverBaseY = isEnemy ? (isBattleBoard ? 0.34 : 0.16) : heroBaseY;
+      const start = moverGroup.position.clone();
+      start.y = moverBaseY;
+      const leveledEnd = new THREE.Vector3(end.x, moverBaseY, end.z);
       const pathRes = computeTileWalkPath(start, leveledEnd, layer.tiles, targetTileUid);
-      const waypoints = pathRes.waypoints.map((p) => new THREE.Vector3(p.x, heroBaseY, p.z));
+      const waypoints = pathRes.waypoints.map((p) => new THREE.Vector3(p.x, moverBaseY, p.z));
       const cumLens: number[] = [0];
       let totalLen = 0;
       for (let i = 1; i < waypoints.length; i++) {
@@ -1564,16 +1576,18 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         ? { x: Math.round(pathRes.reachedEnd.x / SCALE), y: Math.round(pathRes.reachedEnd.z / SCALE) }
         : target2D;
       activeWalk = {
-        uid: heroUid,
-        heroLabel: heroGroup.userData.heroLabel || 'Héros',
-        group: heroGroup,
+        uid: moverUid,
+        heroLabel: moverGroup.userData.heroLabel || moverGroup.userData.enemyLabel || (isEnemy ? 'Ennemi' : 'Héros'),
+        isEnemy,
+        baseY: moverBaseY,
+        group: moverGroup,
         waypoints,
         cumLens,
         totalLen,
         progress: 0,
         duration: Math.min(4.0, Math.max(0.45, totalLen * 0.27)),
         target2D: finalTarget2D,
-        targetTileUid: pathRes.blocked ? undefined : targetTileUid,
+        targetTileUid: pathRes.blocked || isEnemy ? undefined : targetTileUid,
       };
       setWalkingStatus(
         pathRes.blocked ? '🚧 Passage bloqué — arrêt devant la tuile' : statusMsg
@@ -1616,14 +1630,19 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         }
       }
 
-      // 2. Clicked an Enemy or Interaction/Terrain token -> select it (freedom of click!)
+      // 2. Clicked an Enemy or Interaction/Terrain token -> select it; Enemies also toggle walking mode just like Heroes!
       const otherHits = raycaster.intersectObjects(clickableOtherTokens, true);
       if (otherHits.length > 0) {
         let obj: THREE.Object3D | null = otherHits[0].object;
         while (obj && !obj.userData.tokenUid) obj = obj.parent;
         if (obj?.userData.tokenUid) {
-          setMovingHeroUid(null);
-          callbacksRef.current.onSelectToken(obj.userData.tokenUid as string);
+          const tokUid = obj.userData.tokenUid as string;
+          if (enemyGroups.has(tokUid)) {
+            setMovingHeroUid((prev) => (prev === tokUid ? null : tokUid));
+          } else {
+            setMovingHeroUid(null);
+          }
+          callbacksRef.current.onSelectToken(tokUid);
           callbacksRef.current.onSelectTile(null);
           return;
         }
@@ -1677,22 +1696,27 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           return;
         }
 
-        const mHeroUid = movingHeroRef.current;
-        if (mHeroUid && heroGroups.has(mHeroUid)) {
-          // Walk selected hero onto this tile following connected explored tiles!
-          const heroGroup = heroGroups.get(mHeroUid)!;
+        const mUid = movingHeroRef.current;
+        const moverGroup = mUid ? (heroGroups.get(mUid) || enemyGroups.get(mUid)) : undefined;
+        if (mUid && moverGroup) {
+          const isEnemyMover = enemyGroups.has(mUid);
+          // Walk selected hero OR enemy onto this tile following connected tiles!
           const end = new THREE.Vector3(hitPt.x, Math.max(0.14, hitPt.y), hitPt.z);
-          const label = heroGroup.userData.heroLabel || 'Héros';
+          const label =
+            moverGroup.userData.heroLabel ||
+            moverGroup.userData.enemyLabel ||
+            (isEnemyMover ? 'Ennemi' : 'Héros');
           startHeroWalk(
-            mHeroUid,
-            heroGroup,
+            mUid,
+            moverGroup,
             end,
             { x: Math.round(hitPt.x / SCALE), y: Math.round(hitPt.z / SCALE) },
             tUid,
-            `${label} en marche...`
+            `${label} en marche...`,
+            isEnemyMover
           );
         } else if (tUid) {
-          // No hero in move mode -> SELECT THE TILE (works on both explored & fogged tiles!)
+          // No hero/enemy in move mode -> SELECT THE TILE (works on both explored & fogged tiles!)
           callbacksRef.current.onSelectTile(tUid);
           callbacksRef.current.onSelectToken(null);
         }
@@ -1738,11 +1762,14 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       for (const wm of waterShaderMaterials) wm.uniforms.uTime.value = elapsed;
       for (const fm of flagShaderMaterials) fm.uniforms.uTime.value = elapsed;
 
-      // Hero / Base Priority over Scenery: smoothly clear any tree/bush/house/rock within 0.95 units of a Hero!
-      if (dioramaPropCoords.length > 0 && heroGroups.size > 0) {
+      // Hero & Enemy Priority over Scenery: smoothly clear any tree/bush/house/rock within 0.95 units!
+      if (dioramaPropCoords.length > 0 && (heroGroups.size > 0 || enemyGroups.size > 0)) {
         const heroPosList: Array<[number, number]> = [];
         heroGroups.forEach((hg) => {
           heroPosList.push([hg.position.x, hg.position.z]);
+        });
+        enemyGroups.forEach((eg) => {
+          heroPosList.push([eg.position.x, eg.position.z]);
         });
         const clearanceSq = 0.96 * 0.96;
         const lerpRate = Math.min(1, dt * 12);
@@ -1877,6 +1904,9 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
           const rightLeg = animBody.getObjectByName('rightLeg');
           if (leftLeg) leftLeg.rotation.x = stride * 0.65;
           if (rightLeg) rightLeg.rotation.x = -stride * 0.65;
+        } else if (activeWalk.isEnemy) {
+          // Subtle marching stride hop for 3D GLB enemies
+          activeWalk.group.position.y = activeWalk.baseY + Math.abs(Math.sin(elapsed * 11)) * 0.09;
         }
         const staff = activeWalk.group.getObjectByName('wizardStaff');
         if (staff) staff.rotation.x = Math.sin(elapsed * 14) * 0.22;
@@ -1893,6 +1923,7 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
         }
 
         if (t >= 1) {
+          activeWalk.group.position.y = activeWalk.baseY;
           if (animBody) {
             animBody.position.y = 0;
             animBody.rotation.z = 0;

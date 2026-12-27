@@ -1048,15 +1048,36 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                       e.dataTransfer.effectAllowed = 'copy';
                     }}
                     onClick={() => spawnToken(enemyPayload)}
-                    className="w-full p-2.5 rounded-xl bg-stone-900/75 hover:bg-red-950/35 border border-stone-800 hover:border-red-500/40 text-left transition flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing"
+                    className="w-full p-2 rounded-xl bg-stone-900/75 hover:bg-red-950/35 border border-stone-800 hover:border-red-500/40 text-left transition flex items-center justify-between gap-2.5 cursor-grab active:cursor-grabbing"
                   >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-stone-100 truncate flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: en.color }} />
-                        {en.name}
-                      </div>
-                      <div className="text-[10px] text-stone-400 mt-0.5">
-                        PV {en.baseHp} • Arm {en.armor} • Sor {en.sorcery} • Vit {en.speed}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {en.image ? (
+                        <div className="relative w-11 h-11 rounded-lg overflow-hidden shrink-0 border border-amber-500/40 bg-stone-950 shadow-inner">
+                          <img
+                            src={en.image}
+                            alt={en.name}
+                            className="w-full h-full object-cover object-top"
+                            loading="lazy"
+                          />
+                          <span className="absolute bottom-0 right-0 px-1 py-0 text-[8px] font-bold bg-amber-500/90 text-stone-950 leading-tight rounded-tl">
+                            3D
+                          </span>
+                        </div>
+                      ) : (
+                        <div
+                          className="w-11 h-11 rounded-lg shrink-0 border border-stone-700/70 flex items-center justify-center"
+                          style={{ backgroundColor: `${en.color}33` }}
+                        >
+                          <span className="w-3.5 h-3.5 rounded-full shadow" style={{ backgroundColor: en.color }} />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-stone-100 truncate flex items-center gap-1.5">
+                          {en.name}
+                        </div>
+                        <div className="text-[10px] text-stone-400 mt-0.5">
+                          PV {en.baseHp} • Arm {en.armor} • Sor {en.sorcery} • Vit {en.speed}
+                        </div>
                       </div>
                     </div>
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-400 shrink-0">

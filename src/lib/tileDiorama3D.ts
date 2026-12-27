@@ -953,6 +953,10 @@ function loadOrigTileImageCached(src: string): Promise<HTMLImageElement | null> 
   return p;
 }
 
+export function preloadOrigTileImage(src: string): void {
+  void loadOrigTileImageCached(src);
+}
+
 /**
  * Computes a transparent RGBA CanvasTexture highlighting the ENTIRE affected zone(s)
  * with a glowing orange contour (Difficult Terrain / Sol accidenté) or glowing violet contour
@@ -961,7 +965,8 @@ function loadOrigTileImageCached(src: string): Promise<HTMLImageElement | null> 
 function getZoneContourOverlayTexture(
   tileKey: string,
   origTileSrc: string,
-  effects: Array<{ kind: 'darkness' | 'difficult'; u: number; v: number }>
+  effects: Array<{ kind: 'darkness' | 'difficult'; u: number; v: number }>,
+  onUpdated?: () => void
 ): THREE.CanvasTexture {
   const sig =
     tileKey +
@@ -974,8 +979,8 @@ function getZoneContourOverlayTexture(
   if (cached) return cached;
 
   const canvas = document.createElement('canvas');
-  canvas.width = 4;
-  canvas.height = 4;
+  canvas.width = 360;
+  canvas.height = 360;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -1029,6 +1034,7 @@ function getZoneContourOverlayTexture(
           continue;
         }
         const r = orig[i * 4];
+        const g = orig[i * 4 + 1];
         const b = orig[i * 4 + 2];
         const lum = lumArr[i];
         const sat = satArr[i];
@@ -1044,16 +1050,18 @@ function getZoneContourOverlayTexture(
           integ[y0 * (w + 1) + x0];
         const localAvg = sum / area;
 
+        // Zone divider lines: warm cream/parchment neutral OR semi-transparent white line over bright grass OR shadowed neutral ridge
         if (
-          (lum > 106 && sat < 44 && b >= 70 && r >= b - 12) ||
-          (lum > 76 && sat < 36 && b >= 50 && r >= b - 10 && lum - localAvg > 16)
+          (lum > 112 && sat < 58 && b >= 72 && r >= g - 12 && r >= b - 8) ||
+          (lum > 140 && b >= 76 && sat < 86) ||
+          (lum > 78 && sat < 42 && b >= 52 && r >= g - 10 && r >= b - 8 && lum - localAvg > 16)
         ) {
           rawBarrier[i] = 1;
         }
       }
     }
 
-    // Dilate barrier by 2.5px (r^2 <= 8) to bridge any tiny anti-aliased shadow gaps in divider lines
+    // Dilate barrier by 3px (r^2 <= 10) to bridge any tiny anti-aliased shadow gaps in divider lines
     const barrier = new Uint8Array(total);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -1065,7 +1073,7 @@ function getZoneContourOverlayTexture(
         let near = 0;
         for (let dy = -3; dy <= 3 && !near; dy++) {
           for (let dx = -3; dx <= 3 && !near; dx++) {
-            if (dx * dx + dy * dy > 8) continue;
+            if (dx * dx + dy * dy > 10) continue;
             const nx = x + dx;
             const ny = y + dy;
             if (nx >= 0 && nx < w && ny >= 0 && ny < h && rawBarrier[ny * w + nx]) near = 1;
@@ -1075,11 +1083,13 @@ function getZoneContourOverlayTexture(
       }
     }
 
-    canvas.width = w;
-    canvas.height = h;
+    const tmpCanvas = document.createElement('canvas');
+    tmpCanvas.width = w;
+    tmpCanvas.height = h;
+    const tctx = tmpCanvas.getContext('2d');
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const outImg = ctx.createImageData(w, h);
+    if (!tctx || !ctx) return;
+    const outImg = tctx.createImageData(w, h);
     const out = outImg.data;
     const q = new Int32Array(total);
 
@@ -1290,8 +1300,11 @@ function getZoneContourOverlayTexture(
       }
     }
 
-    ctx.putImageData(outImg, 0, 0);
+    tctx.putImageData(outImg, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(tmpCanvas, 0, 0, canvas.width, canvas.height);
     tex.needsUpdate = true;
+    onUpdated?.();
   });
 
   return tex;
@@ -1309,9 +1322,13 @@ export function createZoneContourOverlay3D(
   planeH: number,
   effects: Array<{ kind: 'darkness' | 'difficult'; u: number; v: number }>
 ): THREE.Mesh {
-  const overlayTex = getZoneContourOverlayTexture(tileKey, origTileSrc, effects);
   const segs = heightTex ? 128 : 1;
   const geo = new THREE.PlaneGeometry(planeW, planeH, segs, segs);
+  let matRef: THREE.Material | null = null;
+  const overlayTex = getZoneContourOverlayTexture(tileKey, origTileSrc, effects, () => {
+    overlayTex.needsUpdate = true;
+    if (matRef) matRef.needsUpdate = true;
+  });
   const mat = heightTex
     ? new THREE.MeshStandardMaterial({
         map: overlayTex,
@@ -1331,6 +1348,7 @@ export function createZoneContourOverlay3D(
         transparent: true,
         depthWrite: false,
       });
+  matRef = mat;
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.rotation.x = -Math.PI / 2;
