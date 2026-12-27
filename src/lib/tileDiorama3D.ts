@@ -966,6 +966,8 @@ function getZoneContourOverlayTexture(
   tileKey: string,
   origTileSrc: string,
   effects: Array<{ kind: 'darkness' | 'difficult'; u: number; v: number }>,
+  flagU = 0.5,
+  flagV = 0.5,
   onUpdated?: () => void
 ): THREE.CanvasTexture {
   const sig =
@@ -1023,16 +1025,13 @@ function getZoneContourOverlayTexture(
       }
     }
 
-    // 2) Build barrier map: transparent outer silhouette + crisp cream/white zone divider lines
-    const rawBarrier = new Uint8Array(total);
+    // 2) Detect candidate bright-neutral pixels (zone divider lines, compass, AND stone floors/snow)
+    const cand = new Uint8Array(total);
     const Ravg = 6;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
-        if (orig[i * 4 + 3] < 140) {
-          rawBarrier[i] = 1;
-          continue;
-        }
+        if (orig[i * 4 + 3] < 140) continue;
         const r = orig[i * 4];
         const g = orig[i * 4 + 1];
         const b = orig[i * 4 + 2];
@@ -1050,12 +1049,81 @@ function getZoneContourOverlayTexture(
           integ[y0 * (w + 1) + x0];
         const localAvg = sum / area;
 
-        // Zone divider lines: warm cream/parchment neutral OR semi-transparent white line over bright grass OR shadowed neutral ridge
         if (
-          (lum > 112 && sat < 58 && b >= 72 && r >= g - 12 && r >= b - 8) ||
+          (lum > 110 && sat < 58 && b >= 70 && r >= g - 12 && r >= b - 8) ||
           (lum > 140 && b >= 76 && sat < 86) ||
-          (lum > 78 && sat < 42 && b >= 52 && r >= g - 10 && r >= b - 8 && lum - localAvg > 16)
+          (lum > 76 && sat < 42 && b >= 50 && r >= g - 10 && r >= b - 8 && lum - localAvg > 15)
         ) {
+          cand[i] = 1;
+        }
+      }
+    }
+
+    // 3) Morphological Top-Hat: remove thick bright stone floors / snowfields / cliff faces from the barrier
+    //    so stone dungeon tiles (like 312B) flood their ENTIRE zone, while thin 3-6px divider lines stay sealed!
+    const cInteg = new Int32Array((w + 1) * (h + 1));
+    for (let y = 0; y < h; y++) {
+      let rowSum = 0;
+      for (let x = 0; x < w; x++) {
+        rowSum += cand[y * w + x];
+        cInteg[(y + 1) * (w + 1) + (x + 1)] = cInteg[y * (w + 1) + (x + 1)] + rowSum;
+      }
+    }
+
+    const thickCore = new Uint8Array(total);
+    const Rb = 5;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (!cand[i]) continue;
+        const x0 = Math.max(0, x - Rb);
+        const x1 = Math.min(w - 1, x + Rb);
+        const y0 = Math.max(0, y - Rb);
+        const y1 = Math.min(h - 1, y + Rb);
+        const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+        const cnt =
+          cInteg[(y1 + 1) * (w + 1) + (x1 + 1)] -
+          cInteg[y0 * (w + 1) + (x1 + 1)] -
+          cInteg[(y1 + 1) * (w + 1) + x0] +
+          cInteg[y0 * (w + 1) + x0];
+        if (cnt / area > 0.62) {
+          thickCore[i] = 1;
+        }
+      }
+    }
+
+    const thickMask = new Uint8Array(total);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        let hit = thickCore[i];
+        if (!hit) {
+          for (let dy = -4; dy <= 4 && !hit; dy++) {
+            for (let dx = -4; dx <= 4 && !hit; dx++) {
+              if (dx * dx + dy * dy > 16) continue;
+              const nx = x + dx;
+              const ny = y + dy;
+              if (nx >= 0 && nx < w && ny >= 0 && ny < h && thickCore[ny * w + nx]) hit = 1;
+            }
+          }
+        }
+        thickMask[i] = hit;
+      }
+    }
+
+    // 4) Build final thin-line barrier + keep compass hub sealed so divider intersections never leak!
+    const rawBarrier = new Uint8Array(total);
+    const compX = Math.round(flagU * w);
+    const compY = Math.round(flagV * h);
+    const compR2 = 28 * 28;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (orig[i * 4 + 3] < 140) {
+          rawBarrier[i] = 1;
+        } else if (cand[i] && !thickMask[i]) {
+          rawBarrier[i] = 1;
+        } else if (cand[i] && (x - compX) * (x - compX) + (y - compY) * (y - compY) <= compR2) {
           rawBarrier[i] = 1;
         }
       }
@@ -1134,9 +1202,9 @@ function getZoneContourOverlayTexture(
         ? runFlood(baseSx, baseSy)
         : { m: new Uint8Array(total), count: 0 };
 
-      // If seed landed inside the printed medallion hex ring or on a divider line, spiral outward to enter the zone!
-      if (best.count < 450) {
-        for (const rad of [14, 20, 26, 32]) {
+      // If seed landed inside the printed medallion hex ring or a narrow dark border strip, spiral outward to enter the zone!
+      if (best.count < 2500) {
+        for (const rad of [14, 22, 30, 38]) {
           for (let a = 0; a < 16; a++) {
             const ang = (a / 16) * Math.PI * 2;
             const nx = Math.round(baseSx + Math.cos(ang) * rad);
@@ -1144,16 +1212,17 @@ function getZoneContourOverlayTexture(
             if (nx < 0 || nx >= w || ny < 0 || ny >= h || barrier[ny * w + nx]) continue;
             const res = runFlood(nx, ny);
             if (res.count > best.count) best = res;
-            if (best.count >= 1200) break;
+            if (best.count >= 3500) break;
           }
-          if (best.count >= 1200) break;
+          if (best.count >= 3500) break;
         }
       }
 
       if (best.count < 100) continue;
       const mask = best.m;
 
-      // Dilate mask by 2px (clipped to opaque tile pixels) so contour hugs right up to the white divider line
+      // Morphological closing (dilate 5px -> fill interior holes -> erode 2px on interior edges)
+      // so internal dungeon gears/railings/rocks are smoothly swallowed while outer tile edges & divider lines stay crisp!
       const dilated = new Uint8Array(total);
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
@@ -1161,8 +1230,9 @@ function getZoneContourOverlayTexture(
           if (orig[i * 4 + 3] < 140) continue;
           let hit = mask[i];
           if (!hit) {
-            for (let dy = -2; dy <= 2 && !hit; dy++) {
-              for (let dx = -2; dx <= 2 && !hit; dx++) {
+            for (let dy = -5; dy <= 5 && !hit; dy++) {
+              for (let dx = -5; dx <= 5 && !hit; dx++) {
+                if (dx * dx + dy * dy > 25) continue;
                 const nx = x + dx;
                 const ny = y + dy;
                 if (nx >= 0 && nx < w && ny >= 0 && ny < h && mask[ny * w + nx]) hit = 1;
@@ -1173,7 +1243,7 @@ function getZoneContourOverlayTexture(
         }
       }
 
-      // Fill interior holes (bright rocks/medallions inside the zone)
+      // Fill interior holes (bright rocks/gears/medallions inside the zone)
       const outside = new Uint8Array(total);
       let oh = 0;
       let ot = 0;
@@ -1225,6 +1295,28 @@ function getZoneContourOverlayTexture(
         if (!outside[i] && orig[i * 4 + 3] >= 140) dilated[i] = 1;
       }
 
+      // Erode 2px against interior non-zone pixels (keeps crisp outer tile border!)
+      const finalMask = new Uint8Array(total);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          if (!dilated[i]) continue;
+          let keep = 1;
+          for (let dy = -2; dy <= 2 && keep; dy++) {
+            for (let dx = -2; dx <= 2 && keep; dx++) {
+              if (dx * dx + dy * dy > 5) continue;
+              const nx = x + dx;
+              const ny = y + dy;
+              if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
+                const ni = ny * w + nx;
+                if (!dilated[ni] && orig[ni * 4 + 3] >= 140) keep = 0;
+              }
+            }
+          }
+          finalMask[i] = keep;
+        }
+      }
+
       // Compute inner distance transform (0..7px from zone border) for crisp glowing perimeter
       const borderDist = new Uint8Array(total);
       borderDist.fill(255);
@@ -1233,16 +1325,16 @@ function getZoneContourOverlayTexture(
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
           const i = y * w + x;
-          if (!dilated[i]) continue;
+          if (!finalMask[i]) continue;
           const isEdge =
             x === 0 ||
             x === w - 1 ||
             y === 0 ||
             y === h - 1 ||
-            !dilated[i - 1] ||
-            !dilated[i + 1] ||
-            !dilated[i - w] ||
-            !dilated[i + w];
+            !finalMask[i - 1] ||
+            !finalMask[i + 1] ||
+            !finalMask[i - w] ||
+            !finalMask[i + w];
           if (isEdge) {
             borderDist[i] = 0;
             q[bt++] = i;
@@ -1255,19 +1347,19 @@ function getZoneContourOverlayTexture(
         if (d >= 7) continue;
         const cx = cur % w;
         const cy = (cur - cx) / w;
-        if (cx > 0 && dilated[cur - 1] && borderDist[cur - 1] > d + 1) {
+        if (cx > 0 && finalMask[cur - 1] && borderDist[cur - 1] > d + 1) {
           borderDist[cur - 1] = d + 1;
           q[bt++] = cur - 1;
         }
-        if (cx + 1 < w && dilated[cur + 1] && borderDist[cur + 1] > d + 1) {
+        if (cx + 1 < w && finalMask[cur + 1] && borderDist[cur + 1] > d + 1) {
           borderDist[cur + 1] = d + 1;
           q[bt++] = cur + 1;
         }
-        if (cy > 0 && dilated[cur - w] && borderDist[cur - w] > d + 1) {
+        if (cy > 0 && finalMask[cur - w] && borderDist[cur - w] > d + 1) {
           borderDist[cur - w] = d + 1;
           q[bt++] = cur - w;
         }
-        if (cy + 1 < h && dilated[cur + w] && borderDist[cur + w] > d + 1) {
+        if (cy + 1 < h && finalMask[cur + w] && borderDist[cur + w] > d + 1) {
           borderDist[cur + w] = d + 1;
           q[bt++] = cur + w;
         }
@@ -1280,7 +1372,7 @@ function getZoneContourOverlayTexture(
       const colB = isDark ? 247 : 22;
 
       for (let i = 0; i < total; i++) {
-        if (!dilated[i]) continue;
+        if (!finalMask[i]) continue;
         const d = borderDist[i];
         let alpha = isDark ? 0.14 : 0.10;
         if (d === 0 || d === 1) alpha = 0.92;
@@ -1320,12 +1412,14 @@ export function createZoneContourOverlay3D(
   heightTex: THREE.Texture | null,
   planeW: number,
   planeH: number,
-  effects: Array<{ kind: 'darkness' | 'difficult'; u: number; v: number }>
+  effects: Array<{ kind: 'darkness' | 'difficult'; u: number; v: number }>,
+  flagU = 0.5,
+  flagV = 0.5
 ): THREE.Mesh {
   const segs = heightTex ? 128 : 1;
   const geo = new THREE.PlaneGeometry(planeW, planeH, segs, segs);
   let matRef: THREE.Material | null = null;
-  const overlayTex = getZoneContourOverlayTexture(tileKey, origTileSrc, effects, () => {
+  const overlayTex = getZoneContourOverlayTexture(tileKey, origTileSrc, effects, flagU, flagV, () => {
     overlayTex.needsUpdate = true;
     if (matRef) matRef.needsUpdate = true;
   });

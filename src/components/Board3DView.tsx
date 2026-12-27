@@ -1389,7 +1389,9 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
               heightTex,
               planeW,
               planeH,
-              zoneEffects
+              zoneEffects,
+              info3D?.flagU ?? 0.5,
+              info3D?.flagV ?? 0.5
             );
             tileGroup.add(contourOverlay);
             for (const ze of zoneEffects) {
