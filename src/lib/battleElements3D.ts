@@ -129,13 +129,40 @@ function createOfficialTokenCoin(
  */
 
 export interface AnimatedElementRef {
-  kind: 'flame' | 'mist' | 'float' | 'pulse' | 'river';
+  kind: 'flame' | 'mist' | 'float' | 'pulse' | 'river' | 'banner';
   obj: THREE.Object3D;
   mat?: THREE.ShaderMaterial;
   light?: THREE.PointLight;
   baseY: number;
   phase: number;
 }
+
+const ENEMY_BANNER_VERTEX_SHADER = `
+  varying vec2 vUv;
+  uniform float uTime;
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+    // Pin top edge (uv.y == 1.0) to the banner crossbar; wind ripple increases toward bottom tails!
+    float flex = 1.0 - uv.y;
+    pos.z += sin(flex * 7.2 - uTime * 4.3 + uv.x * 2.6) * 0.13 * flex;
+    pos.x += cos(flex * 5.0 - uTime * 3.1) * 0.035 * flex;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+
+const ENEMY_BANNER_FRAGMENT_SHADER = `
+  varying vec2 vUv;
+  uniform sampler2D uFlagTex;
+  uniform float uTime;
+  void main() {
+    vec4 tex = texture2D(uFlagTex, vUv);
+    if (tex.a < 0.25) discard;
+    float flex = 1.0 - vUv.y;
+    float shade = 0.87 + 0.15 * sin(flex * 7.2 - uTime * 4.3);
+    gl_FragColor = vec4(tex.rgb * shade, tex.a);
+  }
+`;
 
 const STREAM_VERTEX_SHADER = `
   varying vec2 vUv;
@@ -408,35 +435,64 @@ export function createDetailedToken3D(
   const color = new THREE.Color(token.color || '#a83c32');
   const phase = (token.x * 0.13 + token.y * 0.21) % (Math.PI * 2);
 
-  // --- 1. ENEMIES (Automatic 360° AI-painted .glb models + calibrated Warg-scale heights!) ---
+  // --- 1. ENEMIES (Automatic 360° AI-painted .glb models + side-by-side pack formation!) ---
   if (token.category === 'enemy') {
     const enemySlug = tid.replace(/[^a-z0-9_]/g, '');
     const targetH = ENEMY_GLB_HEIGHTS[enemySlug] ?? 1.65;
+    const figCount = Math.max(1, Math.min(6, token.count ?? 1));
+
+    // Side-by-side tight pack formation offsets so 2, 3+ figurines visibly stand and move together!
+    const spacing = Math.min(0.92, Math.max(0.58, targetH * 0.42));
+    const packOffsets: Array<{ x: number; z: number; yaw: number }> = [];
+    if (figCount === 1) {
+      packOffsets.push({ x: 0, z: 0, yaw: 0 });
+    } else if (figCount === 2) {
+      packOffsets.push({ x: -spacing * 0.56, z: 0.06, yaw: 0.14 });
+      packOffsets.push({ x: spacing * 0.56, z: -0.06, yaw: -0.14 });
+    } else if (figCount === 3) {
+      packOffsets.push({ x: 0, z: -spacing * 0.52, yaw: 0 });
+      packOffsets.push({ x: -spacing * 0.60, z: spacing * 0.42, yaw: 0.22 });
+      packOffsets.push({ x: spacing * 0.60, z: spacing * 0.42, yaw: -0.22 });
+    } else {
+      const r = spacing * 0.72;
+      for (let i = 0; i < figCount; i++) {
+        const ang = (i / figCount) * Math.PI * 2 - Math.PI / 2;
+        packOffsets.push({
+          x: Math.cos(ang) * r,
+          z: Math.sin(ang) * r,
+          yaw: -ang * 0.15,
+        });
+      }
+    }
+
+    const packRingInner = figCount === 1 ? 0.54 : figCount === 2 ? 0.92 : 1.06;
+    const packRingOuter = packRingInner + 0.15;
 
     // Fallback placeholder shown ONLY while .glb loads or if no .glb exists yet for this enemy
     const fallbackWrap = new THREE.Group();
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.42, 0.48, 0.12, 18),
-      new THREE.MeshStandardMaterial({ color: isSelected ? 0x992626 : 0x3b1515, roughness: 0.6 })
-    );
-    base.position.y = 0.06;
-    base.castShadow = true;
-    fallbackWrap.add(base);
+    const baseMat = new THREE.MeshStandardMaterial({ color: isSelected ? 0x992626 : 0x3b1515, roughness: 0.6 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.25 });
+    for (const off of packOffsets) {
+      const unit = new THREE.Group();
+      unit.position.set(off.x, 0, off.z);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.12, 16), baseMat);
+      base.position.y = 0.06;
+      base.castShadow = true;
+      unit.add(base);
 
-    const body = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.34, 0),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.25 })
-    );
-    body.position.y = 0.56;
-    body.scale.set(1, 1.4, 1);
-    body.castShadow = true;
-    fallbackWrap.add(body);
+      const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.30, 0), bodyMat);
+      body.position.y = 0.52;
+      body.scale.set(1, 1.4, 1);
+      body.castShadow = true;
+      unit.add(body);
+      fallbackWrap.add(unit);
+    }
     g.add(fallbackWrap);
 
-    // Subtle selection highlight ring under enemy
+    // Subtle selection highlight ring under enemy pack
     if (isSelected) {
       const selRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.56, 0.72, 32),
+        new THREE.RingGeometry(packRingInner, packRingOuter, 36),
         new THREE.MeshBasicMaterial({
           color: 0xf87171,
           side: THREE.DoubleSide,
@@ -472,87 +528,110 @@ export function createDetailedToken3D(
       g.add(bossLight);
     }
 
-    // Load 360° painted .glb from ./assets/models/<slug>.glb when available!
+    // Load 360° painted .glb from ./assets/models/<slug>.glb and spawn one per figurine in the pack!
     loadEnemyGlbCached(enemySlug).then((tpl) => {
       if (!tpl) return;
-      const clone = SkeletonUtils.clone(tpl);
-      clone.traverse((child) => {
-        if (child instanceof THREE.Mesh) {
-          child.castShadow = true;
-          child.receiveShadow = true;
-          child.userData.tokenUid = token.uid;
-          const mats = Array.isArray(child.material) ? child.material : [child.material];
-          for (const m of mats) {
-            if (m && 'roughness' in m) {
-              (m as THREE.MeshStandardMaterial).roughness = Math.min(0.75, (m as THREE.MeshStandardMaterial).roughness ?? 0.65);
-              (m as THREE.MeshStandardMaterial).metalness = Math.min(0.25, (m as THREE.MeshStandardMaterial).metalness ?? 0.1);
+      const tplBox = new THREE.Box3().setFromObject(tpl);
+      const tplSize = tplBox.getSize(new THREE.Vector3());
+      const tplCenter = tplBox.getCenter(new THREE.Vector3());
+      const scale = tplSize.y > 0.001 ? targetH / tplSize.y : 1;
+
+      for (const off of packOffsets) {
+        const clone = SkeletonUtils.clone(tpl);
+        clone.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+            child.userData.tokenUid = token.uid;
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            for (const m of mats) {
+              if (m && 'roughness' in m) {
+                (m as THREE.MeshStandardMaterial).roughness = Math.min(0.75, (m as THREE.MeshStandardMaterial).roughness ?? 0.65);
+                (m as THREE.MeshStandardMaterial).metalness = Math.min(0.25, (m as THREE.MeshStandardMaterial).metalness ?? 0.1);
+              }
             }
           }
-        }
-      });
-      const box = new THREE.Box3().setFromObject(clone);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      const scale = size.y > 0.001 ? targetH / size.y : 1;
-      clone.scale.setScalar(scale);
-      clone.position.set(-center.x * scale, -box.min.y * scale + 0.02, -center.z * scale);
+        });
+        const holder = new THREE.Group();
+        holder.position.set(off.x, 0, off.z);
+        holder.rotation.y = off.yaw;
+        clone.scale.setScalar(scale);
+        clone.position.set(-tplCenter.x * scale, -tplBox.min.y * scale + 0.02, -tplCenter.z * scale);
+        holder.add(clone);
+        g.add(holder);
+      }
       fallbackWrap.visible = false;
-      g.add(clone);
     });
 
-    if (token.elite) {
-      const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(0.38, 0.045, 8, 20),
-        new THREE.MeshBasicMaterial({ color: 0xf5c542 })
-      );
-      halo.rotation.x = Math.PI / 2;
-      halo.position.y = targetH + 0.25;
-      g.add(halo);
-    }
-
-    // Optional Official War-Banner clipped behind/above the enemy miniature to distinguish identical units!
+    // Optional Official Waving 3D War-Banner floating above the enemy pack (same wind cloth shader as exploration flags!)
     if (token.banner) {
       const bannerDef = ENEMY_BANNERS.find((b) => b.id === token.banner);
       if (bannerDef) {
         const bannerColor = new THREE.Color(bannerDef.color);
-        const poleH = Math.max(2.05, targetH + 0.85);
+        const poleH = Math.max(2.35, targetH + 1.05);
         const bannerGroup = new THREE.Group();
-        bannerGroup.position.set(-0.38, 0.06, -0.36);
+        bannerGroup.position.set(0, 0.04, figCount > 1 ? -spacing * 0.72 : -0.42);
 
-        // Tall iron banner pole rising cleanly above the miniature
-        const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b332c, metalness: 0.65, roughness: 0.35 });
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, poleH, 8), poleMat);
+        // Tall iron war-standard pole rising cleanly above the miniature pack
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b332c, metalness: 0.7, roughness: 0.32 });
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.036, poleH, 8), poleMat);
         pole.position.y = poleH / 2;
         pole.castShadow = true;
         bannerGroup.add(pole);
 
-        // Iron crossbar at top
-        const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.62, 8), poleMat);
+        // Golden spearhead finial at the top (echoing the exploration flag)
+        const finialMat = new THREE.MeshStandardMaterial({
+          color: 0xe6be5c,
+          emissive: 0x5c400d,
+          emissiveIntensity: 0.4,
+          metalness: 0.75,
+          roughness: 0.25,
+        });
+        const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), finialMat);
+        finial.scale.set(0.75, 1.35, 0.75);
+        finial.position.y = poleH + 0.07;
+        bannerGroup.add(finial);
+
+        // Iron crossbar with bronze end-caps
+        const crossW = 0.68;
+        const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, crossW, 8), poleMat);
         cross.rotation.z = Math.PI / 2;
-        cross.position.y = poleH - 0.05;
+        cross.position.y = poleH - 0.06;
         bannerGroup.add(cross);
 
-        // Double-sided official banner cloth (150x340 aspect ~ 0.54 x 1.16)
+        for (const side of [-1, 1]) {
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), finialMat);
+          cap.position.set((side * crossW) / 2, poleH - 0.06, 0);
+          bannerGroup.add(cap);
+        }
+
+        // Subdivided waving 3D banner cloth with official emblem & wind-ripple shader
         const bannerTex = getOfficialTokenTexture(bannerDef.image);
-        const clothMat = new THREE.MeshBasicMaterial({
-          map: bannerTex,
-          transparent: true,
-          alphaTest: 0.25,
+        const clothMat = new THREE.ShaderMaterial({
+          vertexShader: ENEMY_BANNER_VERTEX_SHADER,
+          fragmentShader: ENEMY_BANNER_FRAGMENT_SHADER,
           side: THREE.DoubleSide,
+          transparent: true,
+          uniforms: {
+            uFlagTex: { value: bannerTex },
+            uTime: { value: phase },
+          },
         });
-        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 1.16), clothMat);
-        cloth.position.set(0, poleH - 0.62, 0.02);
+        const clothH = 1.24;
+        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.58, clothH, 10, 18), clothMat);
+        cloth.position.set(0, poleH - 0.07 - clothH / 2, 0.025);
         cloth.renderOrder = 9;
         bannerGroup.add(cloth);
+        animatedRefs.push({ kind: 'banner', obj: cloth, mat: clothMat, baseY: 0, phase });
 
-        // Colored identification ring around the enemy's base matching the banner
+        // Colored identification ring around the enemy pack matching the banner
         const idRing = new THREE.Mesh(
-          new THREE.RingGeometry(0.50, 0.62, 28),
+          new THREE.RingGeometry(packRingInner - 0.04, packRingInner + 0.07, 36),
           new THREE.MeshBasicMaterial({
             color: bannerColor,
             side: THREE.DoubleSide,
             transparent: true,
-            opacity: 0.92,
+            opacity: 0.9,
             depthWrite: false,
           })
         );

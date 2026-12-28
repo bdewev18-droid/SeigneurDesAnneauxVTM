@@ -1052,17 +1052,17 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                     className="w-full p-2 rounded-xl bg-stone-900/75 hover:bg-red-950/35 border border-stone-800 hover:border-red-500/40 text-left transition flex items-center gap-3 cursor-grab active:cursor-grabbing"
                   >
                     {en.image ? (
-                      <div className="relative w-12 h-12 rounded-full overflow-hidden shrink-0 border-2 border-amber-500/70 bg-[radial-gradient(circle_at_35%_30%,#5c4626_0%,#241b11_72%,#120d08_100%)] shadow-[inset_0_0_10px_rgba(0,0,0,0.85),0_2px_6px_rgba(0,0,0,0.65)] ring-1 ring-stone-950">
+                      <div className="relative w-12 h-12 rounded-lg overflow-hidden shrink-0 border border-stone-500/70 bg-white p-0.5 shadow-sm flex items-center justify-center">
                         <img
                           src={en.image}
                           alt={en.name}
-                          className="w-full h-full object-cover scale-110"
+                          className="w-full h-full object-contain"
                           loading="lazy"
                         />
                       </div>
                     ) : (
                       <div
-                        className="w-12 h-12 rounded-full shrink-0 border-2 border-amber-600/40 flex items-center justify-center shadow-inner"
+                        className="w-12 h-12 rounded-lg shrink-0 border border-stone-600/70 flex items-center justify-center shadow-inner"
                         style={{
                           background: `radial-gradient(circle at 35% 30%, ${en.color}66 0%, #1a1510 75%)`,
                         }}
@@ -1800,9 +1800,9 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
               }
 
               if (token.category === 'enemy') {
-                const count = token.count ?? 1;
-                const damage = token.damage ?? 0;
-                const maxHp = token.maxHp ?? 5;
+                const count = Math.max(1, Math.min(6, token.count ?? 1));
+                const enemyTpl = ENEMY_CATALOG.find((e) => e.id === token.templateId);
+                const enemyImg = enemyTpl?.image;
                 const bannerDef = token.banner
                   ? ENEMY_BANNERS.find((b) => b.id === token.banner)
                   : undefined;
@@ -1816,52 +1816,53 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                     } transition-transform`}
                   >
                     <div
-                      style={{
-                        backgroundColor: token.color,
-                        boxShadow: bannerDef ? `0 0 0 3px ${bannerDef.color}` : undefined,
-                      }}
-                      className={`relative w-14 h-14 rounded-xl border-2 flex flex-col items-center justify-center text-white shadow-xl ${
-                        token.elite
-                          ? 'border-amber-400 ring-2 ring-amber-400/50'
-                          : isSelected
-                          ? 'border-red-300 ring-4 ring-red-500/40'
-                          : 'border-red-950/90'
+                      className={`relative flex items-center justify-center ${
+                        count > 1 ? '-space-x-2.5' : ''
                       }`}
                     >
-                      {token.elite && (
-                        <Crown className="w-3.5 h-3.5 text-amber-300 absolute -top-2.5 drop-shadow" />
-                      )}
+                      {Array.from({ length: count }).map((_, idx) => (
+                        <div
+                          key={idx}
+                          style={{
+                            backgroundColor: enemyImg ? '#ffffff' : token.color,
+                            boxShadow: bannerDef
+                              ? `0 0 0 2.5px ${bannerDef.color}, 0 4px 10px rgba(0,0,0,0.65)`
+                              : '0 4px 10px rgba(0,0,0,0.65)',
+                            zIndex: idx + 1,
+                          }}
+                          className={`relative ${
+                            count >= 3 ? 'w-11 h-11' : 'w-13 h-13'
+                          } rounded-xl border-2 p-0.5 flex items-center justify-center overflow-hidden ${
+                            isSelected
+                              ? 'border-red-400 ring-2 ring-red-500/45'
+                              : 'border-red-950/90'
+                          }`}
+                        >
+                          {enemyImg ? (
+                            <img
+                              src={enemyImg}
+                              alt={token.label}
+                              draggable={false}
+                              className="w-full h-full object-contain pointer-events-none select-none"
+                            />
+                          ) : (
+                            <Skull className="w-5 h-5 text-white opacity-90" />
+                          )}
+                        </div>
+                      ))}
                       {bannerDef && (
                         <img
                           src={bannerDef.image}
                           alt={bannerDef.label}
                           draggable={false}
+                          style={{ zIndex: count + 2 }}
                           className="w-6 h-12 object-contain absolute -top-5 -right-3 drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] pointer-events-none"
                         />
                       )}
-                      <Skull className="w-5 h-5 opacity-90" />
-                      <span className="text-[11px] font-bold leading-none mt-0.5">×{count}</span>
-                      {damage > 0 && (
-                        <span className="absolute -bottom-2 -right-2 px-1.5 py-0.5 rounded-full bg-red-600 border border-white/60 text-[10px] font-bold shadow">
-                          -{damage}
-                        </span>
-                      )}
                     </div>
                     <div className="mt-1.5 px-2 py-0.5 rounded-md bg-black/85 border border-red-500/40 text-[10px] font-semibold text-red-100 whitespace-nowrap shadow">
-                      {token.label} <span className="text-stone-400">({Math.max(0, maxHp - damage)}/{maxHp})</span>
+                      {token.label}
                     </div>
-                    {token.conditions && token.conditions.length > 0 && (
-                      <div className="flex gap-1 mt-0.5">
-                        {token.conditions.map((c) => (
-                          <span
-                            key={c}
-                            className="px-1 py-0.2 rounded bg-purple-950/90 border border-purple-400/50 text-[9px] text-purple-200 uppercase"
-                          >
-                            {c === 'stunned' ? 'Étourdi' : c === 'sundered' ? 'Fracassé' : 'Renforcé'}
-                          </span>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 );
               }
@@ -1879,7 +1880,9 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                 tid === 'pit' ||
                 tid === 'fire' ||
                 tid === 'boulder' ||
-                tid === 'statue'; // 50% of battle case (98 x 98px)
+                tid === 'statue' ||
+                tid === 'fountain' ||
+                tid === 'pond'; // 50% of battle case (98 x 98px)
               const isDifficult = tid === 'difficult';
 
               const shapeW = isBorderLine ? 200 : isRectProp ? 104 : isRoundLarge ? 96 : isDifficult ? 74 : 46;
@@ -2169,29 +2172,17 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             )}
             <span className="font-display font-bold text-sm text-amber-200">{selectedToken.label}</span>
 
-            {/* Move & Rotation controls — automatically switch to top-down 2D view when clicked from 3D! */}
-            {selectedToken.category !== 'hero' && (
+            {/* Rotation controls for terrain & interaction tokens */}
+            {selectedToken.category !== 'hero' && selectedToken.category !== 'enemy' && (
               <>
                 <div className="w-px h-5 bg-stone-700" />
                 <div className="flex items-center gap-1.5 text-xs">
-                  {is3D && (
-                    <button
-                      onClick={() =>
-                        enter2DPlacementMode(selectedToken.x, selectedToken.y, selectedToken.uid)
-                      }
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-600/30 hover:bg-amber-600/50 border border-amber-400/50 text-amber-100 font-semibold transition cursor-pointer"
-                      title="Passer en vue du dessus 2D pour déplacer librement"
-                    >
-                      Déplacer (2D)
-                    </button>
-                  )}
                   <button
                     onClick={() => {
                       updateToken(selectedToken.uid, (t) => ({
                         ...t,
                         rotation: ((((t.rotation ?? 0) - 45) % 360) + 360) % 360,
                       }));
-                      if (is3D) enter2DPlacementMode(selectedToken.x, selectedToken.y, selectedToken.uid);
                     }}
                     className="px-2 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-stone-200 cursor-pointer"
                     title="Pivoter -45°"
@@ -2204,7 +2195,6 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                         ...t,
                         rotation: (((t.rotation ?? 0) + 90) % 360 + 360) % 360,
                       }));
-                      if (is3D) enter2DPlacementMode(selectedToken.x, selectedToken.y, selectedToken.uid);
                     }}
                     className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-amber-600/30 text-stone-100 font-semibold cursor-pointer"
                     title="Pivoter +90° (aligner sur la ligne blanche)"
@@ -2320,9 +2310,9 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                   )}
                 </div>
                 <div className="w-px h-5 bg-stone-700" />
-                {/* Count */}
-                <div className="flex items-center gap-1 text-xs">
-                  <span className="text-stone-400">Fig:</span>
+                {/* Count (visible side-by-side miniatures in the pack) */}
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="text-stone-400">Figurines :</span>
                   <button
                     onClick={() =>
                       updateToken(selectedToken.uid, (t) => ({
@@ -2330,7 +2320,8 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                         count: Math.max(1, (t.count ?? 1) - 1),
                       }))
                     }
-                    className="p-1 rounded bg-stone-800 hover:bg-stone-700"
+                    title="Retirer 1 figurine du groupe"
+                    className="p-1 rounded bg-stone-800 hover:bg-stone-700 cursor-pointer"
                   >
                     <Minus className="w-3 h-3" />
                   </button>
@@ -2339,90 +2330,33 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                     onClick={() =>
                       updateToken(selectedToken.uid, (t) => ({
                         ...t,
-                        count: Math.min(t.maxCount ?? 3, (t.count ?? 1) + 1),
+                        count: Math.min(6, (t.count ?? 1) + 1),
                       }))
                     }
-                    className="p-1 rounded bg-stone-800 hover:bg-stone-700"
+                    title="Ajouter 1 figurine au groupe"
+                    className="p-1 rounded bg-stone-800 hover:bg-stone-700 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                   </button>
                 </div>
-
-                {/* Damage */}
-                <div className="flex items-center gap-1 text-xs">
-                  <span className="text-red-300">Dégâts:</span>
-                  <button
-                    onClick={() =>
-                      updateToken(selectedToken.uid, (t) => ({
-                        ...t,
-                        damage: Math.max(0, (t.damage ?? 0) - 1),
-                      }))
-                    }
-                    className="p-1 rounded bg-stone-800 hover:bg-stone-700"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <span className="font-bold text-red-300 min-w-[20px] text-center">
-                    {selectedToken.damage ?? 0}
-                  </span>
-                  <button
-                    onClick={() =>
-                      updateToken(selectedToken.uid, (t) => ({
-                        ...t,
-                        damage: (t.damage ?? 0) + 1,
-                      }))
-                    }
-                    className="p-1 rounded bg-red-900/60 hover:bg-red-800/70"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
-                </div>
-
-                {/* Elite toggle */}
-                <button
-                  onClick={() =>
-                    updateToken(selectedToken.uid, (t) => ({ ...t, elite: !t.elite }))
-                  }
-                  className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs border transition ${
-                    selectedToken.elite
-                      ? 'bg-amber-600/30 border-amber-400 text-amber-200'
-                      : 'bg-stone-800 border-stone-700 text-stone-400'
-                  }`}
-                >
-                  <Crown className="w-3 h-3" />
-                  Élite
-                </button>
-
-                {/* Conditions */}
-                <button
-                  onClick={() => toggleCondition(selectedToken.uid, 'stunned')}
-                  className={`px-2 py-1 rounded-lg text-[11px] border ${
-                    selectedToken.conditions?.includes('stunned')
-                      ? 'bg-purple-700/40 border-purple-400 text-purple-100'
-                      : 'bg-stone-800 border-stone-700 text-stone-400'
-                  }`}
-                >
-                  Étourdi
-                </button>
-                <button
-                  onClick={() => toggleCondition(selectedToken.uid, 'sundered')}
-                  className={`px-2 py-1 rounded-lg text-[11px] border ${
-                    selectedToken.conditions?.includes('sundered')
-                      ? 'bg-orange-700/40 border-orange-400 text-orange-100'
-                      : 'bg-stone-800 border-stone-700 text-stone-400'
-                  }`}
-                >
-                  Fracassé
-                </button>
               </>
             )}
 
             <button
               onClick={() => removeToken(selectedToken.uid)}
-              className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-800/70 text-red-200 transition cursor-pointer"
-              title="Retirer du plateau (Suppr)"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-950/70 hover:bg-red-800/75 border border-red-500/35 text-red-200 text-xs font-medium transition cursor-pointer"
+              title={
+                selectedToken.category === 'enemy' && (selectedToken.count ?? 1) > 1
+                  ? 'Supprimer tout le groupe d’ennemis du plateau (Suppr)'
+                  : 'Supprimer du plateau (Suppr)'
+              }
             >
               <Trash2 className="w-3.5 h-3.5" />
+              <span>
+                {selectedToken.category === 'enemy' && (selectedToken.count ?? 1) > 1
+                  ? 'Supprimer le groupe'
+                  : 'Supprimer'}
+              </span>
             </button>
             <button
               onClick={() => setSelectedTokenUid(null)}

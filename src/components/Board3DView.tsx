@@ -1787,10 +1787,12 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       motePoints.position.y = Math.sin(elapsed * 0.5) * 0.12;
       motePoints.rotation.y = elapsed * 0.015;
 
-      // Animate all 3D battle & interaction elements (flames, rivers, mist, search, threat)
+      // Animate all 3D battle & interaction elements (flames, rivers, banners, mist, search, threat)
       for (const el of animatedElements) {
         if (el.kind === 'river' && el.mat) {
           el.mat.uniforms.uTime.value = elapsed;
+        } else if (el.kind === 'banner' && el.mat) {
+          el.mat.uniforms.uTime.value = elapsed + el.phase;
         } else if (el.kind === 'flame') {
           const flick = 0.88 + Math.sin(elapsed * 11 + el.phase) * 0.14 + Math.cos(elapsed * 17) * 0.08;
           el.obj.scale.set(0.95 + flick * 0.08, flick, 0.95 + flick * 0.08);
