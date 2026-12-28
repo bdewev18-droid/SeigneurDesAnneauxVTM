@@ -972,7 +972,8 @@ function getZoneContourOverlayTexture(
       }
     }
 
-    // 2) Detect candidate bright-neutral pixels (zone divider lines, compass, AND stone floors/snow)
+    // 2) Detect official parchment-white / silver-grey zone divider lines & compass square
+    //    (strictly excludes warm yellow/orange dirt paths and bright green grass!)
     const cand = new Uint8Array(total);
     const Ravg = 6;
     for (let y = 0; y < h; y++) {
@@ -997,17 +998,15 @@ function getZoneContourOverlayTexture(
         const localAvg = sum / area;
 
         if (
-          (lum > 110 && sat < 58 && b >= 70 && r >= g - 12 && r >= b - 8) ||
-          (lum > 140 && b >= 76 && sat < 86) ||
-          (lum > 76 && sat < 42 && b >= 50 && r >= g - 10 && r >= b - 8 && lum - localAvg > 15)
+          (lum > 130 && sat <= 56 && b >= 100 && r >= g - 10 && r >= b - 8) ||
+          (lum > 100 && sat <= 46 && b >= 76 && r >= g - 10 && r >= b - 8 && lum - localAvg > 18)
         ) {
           cand[i] = 1;
         }
       }
     }
 
-    // 3) Morphological Top-Hat: remove thick bright stone floors / snowfields / cliff faces from the barrier
-    //    so stone dungeon tiles (like 312B) flood their ENTIRE zone, while thin 3-6px divider lines stay sealed!
+    // 3) Morphological Top-Hat: remove thick bright stone floors / snowfields from interior thin-line candidates
     const cInteg = new Int32Array((w + 1) * (h + 1));
     for (let y = 0; y < h; y++) {
       let rowSum = 0;
@@ -1045,9 +1044,9 @@ function getZoneContourOverlayTexture(
         const i = y * w + x;
         let hit = thickCore[i];
         if (!hit) {
-          for (let dy = -4; dy <= 4 && !hit; dy++) {
-            for (let dx = -4; dx <= 4 && !hit; dx++) {
-              if (dx * dx + dy * dy > 16) continue;
+          for (let dy = -3; dy <= 3 && !hit; dy++) {
+            for (let dx = -3; dx <= 3 && !hit; dx++) {
+              if (dx * dx + dy * dy > 10) continue;
               const nx = x + dx;
               const ny = y + dy;
               if (nx >= 0 && nx < w && ny >= 0 && ny < h && thickCore[ny * w + nx]) hit = 1;
@@ -1058,43 +1057,91 @@ function getZoneContourOverlayTexture(
       }
     }
 
-    // 4) Build final thin-line barrier + keep compass hub sealed so divider intersections never leak!
-    const rawBarrier = new Uint8Array(total);
+    // 4) Anchor barriers on the outer tile border + exact center compass square (flagU, flagV),
+    //    then keep ONLY thin white divider lines connected to them (eliminates 100% of interior rocks/grass clutter!)
+    const outerOrHub = new Uint8Array(total);
+    const thinCand = new Uint8Array(total);
     const compX = Math.round(flagU * w);
     const compY = Math.round(flagV * h);
-    const compR2 = 28 * 28;
+    const tileDim = Math.max(w, h);
+    const compOuterR = Math.round(tileDim * 0.10);
+    const compOuterR2 = compOuterR * compOuterR;
+    const compCoreHalf = Math.round(tileDim * 0.052);
+
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
         if (orig[i * 4 + 3] < 140) {
-          rawBarrier[i] = 1;
-        } else if (cand[i] && !thickMask[i]) {
-          rawBarrier[i] = 1;
-        } else if (cand[i] && (x - compX) * (x - compX) + (y - compY) * (y - compY) <= compR2) {
-          rawBarrier[i] = 1;
+          outerOrHub[i] = 1;
+        } else {
+          const dx = x - compX;
+          const dy = y - compY;
+          const d2 = dx * dx + dy * dy;
+          // Seal the official center compass square faithfully (its exact printed cream-white pixels + tight core)
+          if (
+            (Math.abs(dx) <= compCoreHalf && Math.abs(dy) <= compCoreHalf) ||
+            (d2 <= compOuterR2 && cand[i])
+          ) {
+            outerOrHub[i] = 1;
+          } else if (cand[i] && !thickMask[i]) {
+            thinCand[i] = 1;
+          }
         }
       }
     }
 
-    // Dilate barrier by 3px (r^2 <= 10) to bridge any tiny anti-aliased shadow gaps in divider lines
-    const barrier = new Uint8Array(total);
+    // Bridge tiny 2px anti-aliasing gaps along thin divider lines
+    const thinBridged = new Uint8Array(total);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
-        if (rawBarrier[i]) {
-          barrier[i] = 1;
+        if (thinCand[i]) {
+          thinBridged[i] = 1;
           continue;
         }
         let near = 0;
-        for (let dy = -3; dy <= 3 && !near; dy++) {
-          for (let dx = -3; dx <= 3 && !near; dx++) {
-            if (dx * dx + dy * dy > 10) continue;
+        for (let dy = -2; dy <= 2 && !near; dy++) {
+          for (let dx = -2; dx <= 2 && !near; dx++) {
+            if (dx * dx + dy * dy > 5) continue;
             const nx = x + dx;
             const ny = y + dy;
-            if (nx >= 0 && nx < w && ny >= 0 && ny < h && rawBarrier[ny * w + nx]) near = 1;
+            if (nx >= 0 && nx < w && ny >= 0 && ny < h && thinCand[ny * w + nx]) near = 1;
           }
         }
-        barrier[i] = near;
+        thinBridged[i] = near;
+      }
+    }
+
+    // Flood-connect ONLY thin divider lines attached to the outer border or center compass square!
+    const barrier = new Uint8Array(total);
+    const bq = new Int32Array(total);
+    let bHead = 0;
+    let bTail = 0;
+    for (let i = 0; i < total; i++) {
+      if (outerOrHub[i]) {
+        barrier[i] = 1;
+        bq[bTail++] = i;
+      }
+    }
+    while (bHead < bTail) {
+      const cur = bq[bHead++];
+      const cx = cur % w;
+      const cy = (cur - cx) / w;
+      if (cx > 0 && !barrier[cur - 1] && thinBridged[cur - 1]) {
+        barrier[cur - 1] = 1;
+        bq[bTail++] = cur - 1;
+      }
+      if (cx + 1 < w && !barrier[cur + 1] && thinBridged[cur + 1]) {
+        barrier[cur + 1] = 1;
+        bq[bTail++] = cur + 1;
+      }
+      if (cy > 0 && !barrier[cur - w] && thinBridged[cur - w]) {
+        barrier[cur - w] = 1;
+        bq[bTail++] = cur - w;
+      }
+      if (cy + 1 < h && !barrier[cur + w] && thinBridged[cur + w]) {
+        barrier[cur + w] = 1;
+        bq[bTail++] = cur + w;
       }
     }
 

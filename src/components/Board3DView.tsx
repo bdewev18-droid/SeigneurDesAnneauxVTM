@@ -1271,8 +1271,8 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       const isSelectedTile = tile.uid === selectedTileUid;
 
       if (asset) {
-        // Use compass-inpainted albedo when available!
-        const albedoUrl = info3D ? `./assets/tiles_3d/${key}_albedo.webp` : asset.src;
+        // Use the authentic original tile scan (preserves crisp white zone borders & center compass square!)
+        const albedoUrl = asset.src;
         // Always load native full-res texture; unexplored tiles desaturate directly on the GPU (zero flat-grey bug!)
         const tex = textureLoader.load(albedoUrl);
         tex.colorSpace = THREE.SRGBColorSpace;
