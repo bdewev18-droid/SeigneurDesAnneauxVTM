@@ -49,6 +49,9 @@ export const TERRAIN_TOKENS: InteractionTokenTemplate[] = [
   { id: 'fire', label: 'Foyer / Feu', short: 'FOY', color: '#e06924', emoji: '🔥', image: './assets/tokens/fire.webp' },
   { id: 'boulder', label: 'Rocher', short: 'ROC', color: '#8a8680', emoji: '🪨', image: './assets/tokens/boulder.webp' },
   { id: 'statue', label: 'Statue', short: 'STA', color: '#9c9586', emoji: '🗿', image: './assets/tokens/statue.webp' },
+  { id: 'fountain', label: 'Fontaine / Puits', short: 'FON', color: '#9c835e', emoji: '⛲', image: './assets/tokens/fountain.webp' },
+  { id: 'pond', label: 'Mare / Marais', short: 'MAR', color: '#3b5963', emoji: '💧', image: './assets/tokens/pond.webp' },
+  { id: 'fortified', label: 'Fortifié', short: 'FOR', color: '#a8422b', emoji: '🏰', image: './assets/tokens/fortified.webp' },
   // Terrains rectangulaires 20% × 50% de case combat
   { id: 'log', label: 'Bûche', short: 'BÛC', color: '#755330', emoji: '🪵', image: './assets/tokens/log.webp' },
   { id: 'elevation', label: 'Élévation', short: 'ÉLÉ', color: '#7a6d56', emoji: '🗻', image: './assets/tokens/elevation.webp' },

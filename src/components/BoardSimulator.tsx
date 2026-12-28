@@ -1628,7 +1628,11 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
                                 }`}
                               >
                                 {isDarkZ ? (
-                                  <Moon className="w-3 h-3 text-purple-300" />
+                                  <img
+                                    src="./assets/tokens/darkness.webp"
+                                    alt=""
+                                    className="w-3.5 h-3.5 object-contain"
+                                  />
                                 ) : (
                                   <img
                                     src="./assets/tokens/difficult.webp"

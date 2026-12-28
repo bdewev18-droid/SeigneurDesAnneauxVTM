@@ -675,65 +675,12 @@ export function createPassageHighlights3D(
   return group;
 }
 
-let cachedDarknessTexture: THREE.CanvasTexture | null = null;
-function getDarknessEmblemTexture(): THREE.CanvasTexture {
+let cachedDarknessTexture: THREE.Texture | null = null;
+function getDarknessEmblemTexture(): THREE.Texture {
   if (cachedDarknessTexture) return cachedDarknessTexture;
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, size, size);
-
-  const cx = size / 2;
-  const cy = size / 2;
-  const r = size * 0.44;
-
-  // Hexagonal dark-violet emblem with glowing silver-violet border
-  ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 3) * i - Math.PI / 2;
-    const px = cx + Math.cos(a) * r;
-    const py = cy + Math.sin(a) * r;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  const grad = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
-  grad.addColorStop(0, '#3b1d5e');
-  grad.addColorStop(0.7, '#181024');
-  grad.addColorStop(1, '#09060f');
-  ctx.fillStyle = grad;
-  ctx.fill();
-  ctx.lineWidth = 10;
-  ctx.strokeStyle = '#c4b5fd';
-  ctx.stroke();
-
-  // Official-style hooded wraith / Darkness silhouette inside the hexagon
-  ctx.fillStyle = '#e9d5ff';
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - r * 0.56);
-  ctx.quadraticCurveTo(cx + r * 0.44, cy - r * 0.1, cx + r * 0.36, cy + r * 0.52);
-  ctx.lineTo(cx, cy + r * 0.34);
-  ctx.lineTo(cx - r * 0.36, cy + r * 0.52);
-  ctx.quadraticCurveTo(cx - r * 0.44, cy - r * 0.1, cx, cy - r * 0.56);
-  ctx.closePath();
-  ctx.fill();
-
-  // Dark inner hood void + glowing violet eyes
-  ctx.fillStyle = '#120a1e';
-  ctx.beginPath();
-  ctx.ellipse(cx, cy - r * 0.06, r * 0.19, r * 0.28, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#c084fc';
-  ctx.beginPath();
-  ctx.arc(cx - r * 0.08, cy - r * 0.06, r * 0.045, 0, Math.PI * 2);
-  ctx.arc(cx + r * 0.08, cy - r * 0.06, r * 0.045, 0, Math.PI * 2);
-  ctx.fill();
-
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.TextureLoader().load('./assets/tokens/darkness.webp');
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   cachedDarknessTexture = tex;
   return tex;
 }

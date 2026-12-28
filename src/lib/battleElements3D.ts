@@ -768,6 +768,87 @@ export function createDetailedToken3D(
       m.receiveShadow = true;
       g.add(m);
     }
+  } else if (tid === 'fountain') {
+    // Official Spreading War Stone Fountain / Well (outer stone rim + inner stone ring + clear basin water)
+    const stoneOuter = new THREE.MeshStandardMaterial({ color: 0xa3855d, roughness: 0.9, flatShading: true });
+    const stoneDark = new THREE.MeshStandardMaterial({ color: 0x6e5b42, roughness: 0.94, flatShading: true });
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x5c7c78,
+      roughness: 0.18,
+      metalness: 0.22,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const baseEarth = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.02, 0.08, 18), stoneDark);
+    baseEarth.position.y = 0.04;
+    g.add(baseEarth);
+
+    const outerRim = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.14, 7, 18), stoneOuter);
+    outerRim.rotation.x = Math.PI / 2;
+    outerRim.position.y = 0.16;
+    outerRim.castShadow = true;
+    outerRim.receiveShadow = true;
+    g.add(outerRim);
+
+    const waterDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.70, 0.70, 0.05, 18), waterMat);
+    waterDisc.position.y = 0.12;
+    g.add(waterDisc);
+
+    const innerRim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.08, 6, 12), stoneOuter);
+    innerRim.rotation.x = Math.PI / 2;
+    innerRim.position.y = 0.20;
+    innerRim.castShadow = true;
+    g.add(innerRim);
+  } else if (tid === 'pond') {
+    // Official Spreading War Pond / Mire (murky water pool + muddy bank + reddish-brown reeds)
+    const bankMat = new THREE.MeshStandardMaterial({ color: 0x4f3d26, roughness: 0.95, flatShading: true });
+    const poolMat = new THREE.MeshStandardMaterial({
+      color: 0x22383e,
+      roughness: 0.14,
+      metalness: 0.25,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const bank = new THREE.Mesh(new THREE.CylinderGeometry(0.94, 1.02, 0.07, 18), bankMat);
+    bank.position.y = 0.035;
+    g.add(bank);
+
+    const pool = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 0.05, 18), poolMat);
+    pool.position.y = 0.06;
+    g.add(pool);
+
+    const reedMat = new THREE.MeshStandardMaterial({ color: 0x9c4527, roughness: 0.85 });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + (i % 2) * 0.2;
+      const r = 0.68 + (i % 3) * 0.07;
+      const reed = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.34 + (i % 3) * 0.08, 5), reedMat);
+      reed.position.set(Math.cos(a) * r, 0.20, Math.sin(a) * r);
+      reed.rotation.z = (Math.random() - 0.5) * 0.25;
+      g.add(reed);
+    }
+  } else if (tid === 'fortified') {
+    // Official Spreading War Fortified Hex Token (elevated dark-bronze post + red tower hex emblem + bronze ring)
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.04, 0.52, 8),
+      new THREE.MeshStandardMaterial({ color: 0x4a2518, metalness: 0.55, roughness: 0.35 })
+    );
+    post.position.y = 0.26;
+    g.add(post);
+
+    const fortTex = getOfficialTokenTexture('./assets/tokens/fortified.webp');
+    const emblem = new THREE.Mesh(
+      new THREE.CircleGeometry(0.32, 6),
+      new THREE.MeshBasicMaterial({ map: fortTex, transparent: true, side: THREE.DoubleSide })
+    );
+    emblem.position.y = 0.60;
+    g.add(emblem);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.31, 0.37, 6),
+      new THREE.MeshBasicMaterial({ color: 0xd95333, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    ring.position.y = 0.60;
+    g.add(ring);
   } else if (tid === 'pit') {
     // P20 Gouffre (50% case, deep black abyss + jagged craggy rim)
     const voidDisk = new THREE.Mesh(
