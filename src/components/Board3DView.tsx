@@ -23,50 +23,21 @@ import {
   preloadOrigTileImage,
 } from '../lib/tileDiorama3D';
 
-const grayscaleTileTexCache = new Map<string, THREE.Texture>();
-
 /**
- * Loads a tile texture and converts it to crisp warm black-and-white / parchment-grayscale
- * matching the official LOTR JIME unexplored (fog) tile style.
+ * Applies GPU-native grayscale desaturation directly in the Three.js MeshStandardMaterial fragment shader
+ * so unexplored tiles render INSTANTLY in crisp black-and-white (matching 2D) with zero async canvas lag
+ * or flat-grey fallback artifacts.
  */
-function loadGrayscaleTileTexture(url: string): THREE.Texture {
-  const cached = grayscaleTileTexCache.get(url);
-  if (cached) return cached;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = 4;
-  canvas.height = 4;
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  grayscaleTileTexCache.set(url, tex);
-
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    const w = img.naturalWidth || 512;
-    const h = img.naturalHeight || 512;
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(img, 0, 0, w, h);
-    const imgData = ctx.getImageData(0, 0, w, h);
-    const d = imgData.data;
-    for (let i = 0; i < d.length; i += 4) {
-      if (d[i + 3] === 0) continue;
-      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      // Slight contrast lift + warm parchment tint matching official unexplored tiles
-      const c = Math.min(255, Math.max(0, (lum - 128) * 1.08 + 132));
-      d[i] = Math.min(255, Math.round(c * 1.05));
-      d[i + 1] = Math.min(255, Math.round(c * 1.0));
-      d[i + 2] = Math.min(255, Math.round(c * 0.88));
-    }
-    ctx.putImageData(imgData, 0, 0);
-    tex.needsUpdate = true;
+function applyGrayscaleShader(mat: THREE.MeshStandardMaterial): void {
+  mat.customProgramCacheKey = () => 'lotr-grayscale-unexplored-tile';
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      float _grayLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+      diffuseColor.rgb = vec3(_grayLum * 1.03, _grayLum * 1.00, _grayLum * 0.94);`
+    );
   };
-  img.src = url;
-  return tex;
 }
 
 interface Board3DViewProps {
@@ -1302,10 +1273,8 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
       if (asset) {
         // Use compass-inpainted albedo when available!
         const albedoUrl = info3D ? `./assets/tiles_3d/${key}_albedo.webp` : asset.src;
-        // Official LOTR JIME look: unexplored tiles render in crisp warm black & white / parchment-grayscale!
-        const tex = isFog
-          ? loadGrayscaleTileTexture(albedoUrl)
-          : textureLoader.load(albedoUrl);
+        // Always load native full-res texture; unexplored tiles desaturate directly on the GPU (zero flat-grey bug!)
+        const tex = textureLoader.load(albedoUrl);
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = 8;
 
@@ -1326,10 +1295,11 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
             alphaTest: 0.38,
             roughness: 0.86,
             metalness: 0.05,
-            color: isFog ? new THREE.Color(0xe6e0d4) : new THREE.Color(0xffffff),
+            color: isFog ? new THREE.Color(0xded9cf) : new THREE.Color(0xffffff),
             emissive: isSelectedTile ? new THREE.Color(0x523708) : new THREE.Color(0x000000),
             emissiveIntensity: isSelectedTile ? 0.5 : 0,
           });
+          if (isFog) applyGrayscaleShader(terrainMat);
           const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
           terrainMesh.rotation.x = -Math.PI / 2;
           terrainMesh.position.y = 0.08;
@@ -1405,10 +1375,11 @@ export const Board3DView: React.FC<Board3DViewProps> = ({
             transparent: true,
             alphaTest: 0.35,
             roughness: 0.86,
-            color: isFog ? new THREE.Color(0xe6e0d4) : new THREE.Color(0xffffff),
+            color: isFog ? new THREE.Color(0xded9cf) : new THREE.Color(0xffffff),
             emissive: isSelectedTile ? new THREE.Color(0x523708) : new THREE.Color(0x000000),
             emissiveIntensity: isSelectedTile ? 0.5 : 0,
           });
+          if (isFog) applyGrayscaleShader(topMat);
           const topMesh = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), topMat);
           topMesh.rotation.x = -Math.PI / 2;
           topMesh.position.y = 0.08;

@@ -53,6 +53,133 @@
       "ratio": 1.95,
       "estimated": true,
       "source_photo": "/home/deck/Downloads/Photos_downloaded_by_AirDroid (13)/IMG_20261227_150823.jpg"
+    },
+    "goblin_scout": {
+      "ratio": 1.15,
+      "body_ratio": 0.92,
+      "source_photo": "/home/deck/Downloads/gobelin_source/IMG_20261228_124639.jpg",
+      "comparison_photo": "/home/deck/Downloads/gobelin_source/IMG_20261228_124611.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch3/goblin_scout.jpg"
+    },
+    "nameless_thing": {
+      "ratio": 1.39,
+      "source_photo": "/home/deck/Downloads/nameless_thing_source/IMG_20261228_125218.jpg",
+      "comparison_photo": "/home/deck/Downloads/nameless_thing_source/IMG_20261228_125148.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch3/nameless_thing.jpg"
+    },
+    "wight": {
+      "ratio": 1.10,
+      "source_photo": "/home/deck/Downloads/spectre_source/IMG_20261228_125540.jpg",
+      "comparison_photo": "/home/deck/Downloads/spectre_source/IMG_20261228_125520.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch3/wight.jpg"
+    },
+    "eadris": {
+      "ratio": 1.29,
+      "body_ratio": 0.96,
+      "source_photo": "/home/deck/Downloads/aedris_source/IMG_20261228_130150.jpg",
+      "comparison_photo": "/home/deck/Downloads/aedris_source/IMG_20261228_130115.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch3/eadris.jpg"
+    },
+    "angon": {
+      "ratio": 1.18,
+      "source_photo": "/home/deck/Downloads/angon_source/IMG_20261228_130511.jpg",
+      "comparison_photo": "/home/deck/Downloads/angon_source/IMG_20261228_130442.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch3/angon.jpg"
+    },
+    "fell_beast": {
+      "ratio": 2.85,
+      "source_photo": "/home/deck/Downloads/fell_beast_source/IMG_20261228_130913.jpg",
+      "comparison_photo": "/home/deck/Downloads/fell_beast_source/IMG_20261228_130850.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch3/fell_beast.jpg"
+    },
+    "oliphant": {
+      "ratio": 2.24,
+      "source_photo": "/home/deck/Downloads/oliphant_source/IMG_20261228_131351.jpg",
+      "comparison_photo": "/home/deck/Downloads/oliphant_source/IMG_20261228_131321.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch3/oliphant.jpg"
+    },
+    "orc_marauder": {
+      "ratio": 1.03,
+      "source_photo": "/home/deck/Downloads/batch3_raw/axes/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch3_raw/axes/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch3/orc_marauder.jpg"
+    },
+    "hill_troll": {
+      "ratio": 1.45,
+      "source_photo": "/home/deck/Downloads/batch3_raw/ogre/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch3_raw/ogre/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch3/hill_troll.jpg"
+    },
+    "balrog": {
+      "ratio": 2.46,
+      "source_photo": "/home/deck/Downloads/batch3_raw/winged/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch3_raw/winged/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch3/balrog.jpg"
+    },
+    "siege_tower": {
+      "ratio": 2.44,
+      "source_photo": "/home/deck/Downloads/batch4_raw/siege/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch4_raw/siege/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch4/siege_tower.jpg"
+    },
+    "orc_hunter": {
+      "ratio": 1.10,
+      "source_photo": "/home/deck/Downloads/batch4_raw/archer/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch4_raw/archer/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch4/orc_hunter.jpg"
+    },
+    "pit_goblin": {
+      "ratio": 1.18,
+      "body_ratio": 1.05,
+      "source_photo": "/home/deck/Downloads/batch4_raw/gob_spear/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch4_raw/gob_spear/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch4/pit_goblin.jpg"
+    },
+    "shadowman": {
+      "ratio": 1.24,
+      "body_ratio": 1.10,
+      "source_photo": "/home/deck/Downloads/batch4_raw/spectre_shield/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch4_raw/spectre_shield/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch4/shadowman.jpg"
+    },
+    "uruk_hai": {
+      "ratio": 1.26,
+      "body_ratio": 1.00,
+      "source_photo": "/home/deck/Downloads/batch4_raw/axe_air/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch4_raw/axe_air/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch4/uruk_hai.jpg"
+    },
+    "fell_beast_wild": {
+      "ratio": 2.00,
+      "source_photo": "/home/deck/Downloads/batch5_raw/dragon/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch5_raw/dragon/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch4/fell_beast_wild.jpg"
+    },
+    "ruffian": {
+      "ratio": 1.15,
+      "source_photo": "/home/deck/Downloads/batch5_raw/mace_knife/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch5_raw/mace_knife/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch4/ruffian.jpg"
+    },
+    "orc_taskmaster": {
+      "ratio": 1.31,
+      "body_ratio": 1.07,
+      "source_photo": "/home/deck/Downloads/batch5_raw/lasso/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch5_raw/lasso/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch4/orc_taskmaster.jpg"
+    },
+    "haradrim": {
+      "ratio": 1.17,
+      "body_ratio": 0.98,
+      "source_photo": "/home/deck/Downloads/batch5_raw/spear/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch5_raw/spear/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch4/haradrim.jpg"
+    },
+    "cave_troll": {
+      "ratio": 1.48,
+      "source_photo": "/home/deck/Downloads/batch5_raw/ogre_bone/front1.jpg",
+      "comparison_photo": "/home/deck/Downloads/batch5_raw/ogre_bone/cmp.jpg",
+      "kaggle_ready": "/home/deck/Downloads/VTM_3D_batch4/cave_troll.jpg"
     }
   }
 }
