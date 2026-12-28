@@ -209,7 +209,18 @@ export interface PlacedTile {
 export type TokenCategory = 'interaction' | 'terrain' | 'hero' | 'enemy';
 
 export type EnemyCondition = 'stunned' | 'sundered' | 'empowered';
-export type EnemyBannerId = 'fist' | 'eye' | 'rune' | 'skull';
+export type EnemyBannerId =
+  | 'fist'
+  | 'eye'
+  | 'rune'
+  | 'skull'
+  | 'wolf'
+  | 'spire'
+  | 'horn'
+  | 'leaf'
+  | 'claw'
+  | 'thorn'
+  | 'fang';
 
 export interface EnemyTemplate {
   id: string;

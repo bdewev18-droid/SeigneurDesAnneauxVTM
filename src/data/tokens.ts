@@ -12,6 +12,13 @@ export const ENEMY_BANNERS: EnemyBannerTemplate[] = [
   { id: 'eye', label: 'Œil (Rouge)', color: '#c9382c', image: './assets/banners/banner_2.png' },
   { id: 'rune', label: 'Rune (Jaune)', color: '#d4a828', image: './assets/banners/banner_3.png' },
   { id: 'skull', label: 'Crâne (Violet)', color: '#8b4ca8', image: './assets/banners/banner_4.png' },
+  { id: 'wolf', label: 'Loup (Marron)', color: '#8c5630', image: './assets/banners/banner_5.png' },
+  { id: 'spire', label: 'Flamme (Noir)', color: '#52525b', image: './assets/banners/banner_6.png' },
+  { id: 'horn', label: 'Démon (Orange)', color: '#d96b27', image: './assets/banners/banner_7.png' },
+  { id: 'leaf', label: 'Flèche (Vert clair)', color: '#74a826', image: './assets/banners/banner_8.png' },
+  { id: 'claw', label: 'Croissant (Pourpre)', color: '#a83279', image: './assets/banners/banner_9.png' },
+  { id: 'thorn', label: 'Épine (Vert forêt)', color: '#2e8544', image: './assets/banners/banner_10.png' },
+  { id: 'fang', label: 'Griffes (Bleu)', color: '#3366b8', image: './assets/banners/banner_11.png' },
 ];
 
 export interface InteractionTokenTemplate {

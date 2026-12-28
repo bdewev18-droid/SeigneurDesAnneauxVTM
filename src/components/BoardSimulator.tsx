@@ -95,6 +95,7 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
   const [pendingPlacementUids, setPendingPlacementUids] = useState<string[]>([]);
   const [returnTo3DAfterPlacement, setReturnTo3DAfterPlacement] = useState(false);
   const [pendingZoneEffect, setPendingZoneEffect] = useState<'darkness' | 'difficult' | null>(null);
+  const [bannerPickerOpen, setBannerPickerOpen] = useState(false);
 
   const [customAssets, setCustomAssets] = useState<Record<string, CustomTileAsset>>({});
   const [customEnemyName, setCustomEnemyName] = useState('');
@@ -2214,40 +2215,105 @@ export const BoardSimulator: React.FC<BoardSimulatorProps> = ({
             {selectedToken.category === 'enemy' && (
               <>
                 <div className="w-px h-5 bg-stone-700" />
-                {/* Official War-Banner selector (optional — click to attach, click active again to remove) */}
-                <div className="flex items-center gap-1 text-xs">
-                  <span className="text-stone-400 hidden sm:inline">Drapeau:</span>
-                  {ENEMY_BANNERS.map((b) => {
-                    const active = selectedToken.banner === b.id;
+                {/* Compact single-button War-Banner Popover (supports all 11 official banners with zero clutter!) */}
+                <div className="relative flex items-center text-xs">
+                  {(() => {
+                    const activeBanner = selectedToken.banner
+                      ? ENEMY_BANNERS.find((b) => b.id === selectedToken.banner)
+                      : undefined;
                     return (
                       <button
-                        key={b.id}
-                        onClick={() =>
-                          updateToken(selectedToken.uid, (t) => ({
-                            ...t,
-                            banner: t.banner === b.id ? undefined : b.id,
-                          }))
-                        }
+                        onClick={() => setBannerPickerOpen((v) => !v)}
                         title={
-                          active
-                            ? `Retirer la bannière ${b.label}`
-                            : `Adosser la bannière ${b.label}`
+                          activeBanner
+                            ? `Bannière : ${activeBanner.label} (cliquer pour changer)`
+                            : 'Choisir une bannière de groupe (11 disponibles)'
                         }
-                        className={`w-7 h-9 rounded-lg p-0.5 flex items-center justify-center border transition cursor-pointer ${
-                          active
-                            ? 'bg-amber-500/25 border-amber-300 ring-2 ring-amber-400/60 scale-105'
-                            : 'bg-stone-900/90 border-stone-700 hover:border-amber-500/60 opacity-75 hover:opacity-100'
+                        className={`px-2 py-1 rounded-lg border flex items-center gap-1.5 transition cursor-pointer ${
+                          activeBanner
+                            ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                            : bannerPickerOpen
+                              ? 'bg-stone-800 border-amber-500/60 text-stone-100'
+                              : 'bg-stone-900/90 border-stone-700 hover:border-amber-500/50 text-stone-300'
                         }`}
                       >
-                        <img
-                          src={b.image}
-                          alt={b.label}
-                          draggable={false}
-                          className="w-full h-full object-contain pointer-events-none"
-                        />
+                        {activeBanner ? (
+                          <img
+                            src={activeBanner.image}
+                            alt={activeBanner.label}
+                            className="w-4 h-6 object-contain pointer-events-none"
+                          />
+                        ) : (
+                          <span className="text-sm leading-none">🚩</span>
+                        )}
+                        <span className="hidden sm:inline text-[11px] font-medium">
+                          {activeBanner ? activeBanner.label.split(' ')[0] : 'Bannière'}
+                        </span>
                       </button>
                     );
-                  })}
+                  })()}
+
+                  {bannerPickerOpen && (
+                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2.5 p-2 rounded-xl bg-stone-950/98 border border-amber-500/45 shadow-2xl z-50 w-56">
+                      <div className="flex items-center justify-between mb-1.5 px-0.5">
+                        <span className="text-[10px] uppercase tracking-wider text-amber-300/90 font-semibold">
+                          Bannière de groupe (11)
+                        </span>
+                        <button
+                          onClick={() => setBannerPickerOpen(false)}
+                          className="text-stone-400 hover:text-stone-200 p-0.5"
+                          title="Fermer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        <button
+                          onClick={() => {
+                            updateToken(selectedToken.uid, (t) => ({ ...t, banner: undefined }));
+                            setBannerPickerOpen(false);
+                          }}
+                          title="Aucune bannière"
+                          className={`h-11 rounded-lg border text-[10px] font-semibold flex flex-col items-center justify-center transition cursor-pointer ${
+                            !selectedToken.banner
+                              ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                              : 'bg-stone-900 border-stone-700/80 text-stone-400 hover:text-stone-200 hover:border-stone-500'
+                          }`}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          <span className="text-[8px] mt-0.5">Aucune</span>
+                        </button>
+                        {ENEMY_BANNERS.map((b) => {
+                          const active = selectedToken.banner === b.id;
+                          return (
+                            <button
+                              key={b.id}
+                              onClick={() => {
+                                updateToken(selectedToken.uid, (t) => ({
+                                  ...t,
+                                  banner: t.banner === b.id ? undefined : b.id,
+                                }));
+                                setBannerPickerOpen(false);
+                              }}
+                              title={b.label}
+                              className={`h-11 rounded-lg p-1 flex items-center justify-center border transition cursor-pointer ${
+                                active
+                                  ? 'bg-amber-500/25 border-amber-300 ring-2 ring-amber-400/60 scale-105'
+                                  : 'bg-stone-900/90 border-stone-700/80 hover:border-amber-500/60'
+                              }`}
+                            >
+                              <img
+                                src={b.image}
+                                alt={b.label}
+                                draggable={false}
+                                className="w-full h-full object-contain pointer-events-none"
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="w-px h-5 bg-stone-700" />
                 {/* Count */}
