@@ -999,6 +999,7 @@ function getZoneContourOverlayTexture(
 
         if (
           (lum > 130 && sat <= 56 && b >= 100 && r >= g - 10 && r >= b - 8) ||
+          (lum > 155 && sat <= 74 && b >= 112 && r >= g - 10 && r >= b - 8) ||
           (lum > 100 && sat <= 46 && b >= 76 && r >= g - 10 && r >= b - 8 && lum - localAvg > 18)
         ) {
           cand[i] = 1;
@@ -1090,7 +1091,7 @@ function getZoneContourOverlayTexture(
       }
     }
 
-    // Bridge tiny 2px anti-aliasing gaps along thin divider lines
+    // Bridge tiny 3px anti-aliasing / shadow gaps along thin divider lines
     const thinBridged = new Uint8Array(total);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -1100,9 +1101,9 @@ function getZoneContourOverlayTexture(
           continue;
         }
         let near = 0;
-        for (let dy = -2; dy <= 2 && !near; dy++) {
-          for (let dx = -2; dx <= 2 && !near; dx++) {
-            if (dx * dx + dy * dy > 5) continue;
+        for (let dy = -3; dy <= 3 && !near; dy++) {
+          for (let dx = -3; dx <= 3 && !near; dx++) {
+            if (dx * dx + dy * dy > 9) continue;
             const nx = x + dx;
             const ny = y + dy;
             if (nx >= 0 && nx < w && ny >= 0 && ny < h && thinCand[ny * w + nx]) near = 1;
