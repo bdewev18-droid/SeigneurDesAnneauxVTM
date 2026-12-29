@@ -92,7 +92,7 @@ export const ENEMY_CATALOG: EnemyTemplate[] = [
   // Guerre Ouverte & Fléaux des Terres Désolées
   { id: 'dunlending', name: 'Homme du Pays de Dun', expansion: 'spreading_war', maxCount: 3, baseHp: 5, armor: 1, sorcery: 0, speed: 2, color: '#8a4c2a' },
   { id: 'haradrim', name: 'Guerrier Haradrim', expansion: 'spreading_war', maxCount: 3, baseHp: 6, armor: 1, sorcery: 0, speed: 2, color: '#b53a2a', image: './assets/enemies/haradrim.webp' },
-  { id: 'uruk_hai', name: 'Uruk-haï', expansion: 'spreading_war', maxCount: 3, baseHp: 7, armor: 2, sorcery: 0, speed: 2, color: '#6e2323' },
+  { id: 'uruk_hai', name: 'Uruk-haï', expansion: 'spreading_war', maxCount: 3, baseHp: 7, armor: 2, sorcery: 0, speed: 2, color: '#6e2323', image: './assets/enemies/uruk_hai.webp' },
   { id: 'warg_rider', name: 'Chevaucheur de Warg', expansion: 'spreading_war', maxCount: 3, baseHp: 6, armor: 1, sorcery: 0, speed: 3, color: '#7a4b2b', image: './assets/enemies/warg_rider.webp' },
   { id: 'siege_tower', name: 'Engin / Bélier de Siège', expansion: 'spreading_war', maxCount: 1, baseHp: 15, armor: 3, sorcery: 0, speed: 1, color: '#5e4c3b', isBoss: true, image: './assets/enemies/siege_tower.webp' },
   { id: 'oliphant', name: 'Mûmakil / Oliphant', expansion: 'spreading_war', maxCount: 1, baseHp: 20, armor: 3, sorcery: 0, speed: 2, color: '#735942', isBoss: true, image: './assets/enemies/oliphant.webp' },
